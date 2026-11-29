@@ -10,13 +10,21 @@ if not EUI then return end
 EUI._ModuleNS[ADDON_NAME] = ns
 
 local DEFAULTS = {
+    movableTaxiMap = true,
+    taxiMapPosition = false,
     hideFlightYou = true,
+    fixedFlightPoints = true,
+    smartFlightExit = true,
+    hideBlizzardFlightExit = true,
+    learnFlightTimes = true,
     fadeChatLines = true,
     chatLineSeconds = 45,
     chatFadeDuration = 3,
+    preventCrossWindowChannelReplay = true,
     autoHideTabs = true,
     tabSeconds = 45,
     hideCollapseButtons = true,
+    targetWhisperCommand = true,
     channelInputBorder = true,
     inputBorderColorMode = "channel",
     inputBorderColor = { r = 1, g = 1, b = 1, a = 1 },
@@ -26,7 +34,63 @@ local DEFAULTS = {
     showPlayerOnMissingMana = true,
     showPlayerWhileEating = true,
     showPlayerWhileChanneling = true,
+    targetTargetClassPower = true,
+    questTimerFullWidth = true,
+    questTimerEmptyColor = { r = 0.15, g = 0.15, b = 0.15, a = 0.8 },
     alwaysGatheringTracking = true,
+    alwaysLowLevelQuestTracking = true,
+    auraDurationBars = true,
+    auraDurationOwnBuffs = true,
+    auraDurationImportantBuffs = false,
+    auraDurationSleepingBagProgress = true,
+    auraDurationCampfireProgress = true,
+    auraDurationFilters = {},
+    auraDurationSpellIDs = {},
+    auraDurationSortMethod = "Expiration",
+    auraDurationSortDirection = "Normal",
+    auraDurationBarWidth = 240,
+    auraDurationMatchPlayerWidth = false,
+    auraDurationFollowPlayerVisibility = false,
+    auraDurationBarHeight = 20,
+    auraDurationBarSpacing = 3,
+    auraDurationBarMax = 8,
+    auraDurationBarOffsetX = 0,
+    auraDurationBarOffsetY = 8,
+    auraDurationBarTexture = "gradient-lr",
+    auraDurationBarColorMode = "accent",
+    auraDurationBarColor = { r = 0.05, g = 0.75, b = 0.58, a = 1 },
+    auraDurationBarShowIcon = true,
+    auraDurationBarShowStacks = true,
+    auraDurationFont = "__global",
+    auraDurationFontOutline = "__global",
+    auraDurationNameFontSize = 11,
+    auraDurationTimeFontSize = 10,
+    auraDurationStackFontSize = 10,
+    auraDurationNameColor = { r = 1, g = 1, b = 1, a = 1 },
+    auraDurationTimeColor = { r = 1, g = 1, b = 1, a = 1 },
+    auraDurationStackColor = { r = 1, g = 1, b = 1, a = 1 },
+    auraDurationLimitDuration = false,
+    auraDurationMaxSeconds = 60,
+    durableLootSession = true,
+    lootRatesUsePlayedTime = false,
+    lootSummarySolidBackground = true,
+    lootSummaryBackgroundColor = { r = 0, g = 0, b = 0, a = 1 },
+    lootFeedDisplaySeconds = 10,
+    goldSessionGoals = { normalMount = true },
+    xpSessionGoals = { nextLevel = true },
+    keepOptionsOpenInCombat = true,
+    restoreOptionsAfterCombat = true,
+    showGameMenuButtonInCombat = true,
+    damageMetersAdaptiveHeight = true,
+    damageMetersMaxRows = 8,
+    damageMetersUseMaxHeight = false,
+    damageMetersMaxHeight = 250,
+    nameplateThreatBars = false,
+    nameplateThreatBarHeight = 3,
+    nameplateThreatBarColorMode = "threat",
+    nameplateThreatBarColor = { r = 0.05, g = 0.82, b = 0.62, a = 1 },
+    nameplateThreatBarBackgroundColor = { r = 0, g = 0, b = 0, a = 0.65 },
+    pallyPowerAutoAssignWhenEmpty = true,
 }
 ns.DEFAULTS = DEFAULTS
 
@@ -58,6 +122,258 @@ local tabsLastInteraction = 0
 local tabsInteracting = false
 local tabsShown = true
 local chromeElapsed = 0
+
+-------------------------------------------------------------------------------
+-- EllesmereUI options-window combat behavior. The native combat-start event
+-- closes the panel through the public Hide method. Intercept only that first
+-- combat-transition call; later/manual closes during the fight still work.
+-- When native behavior is retained, remember its close and optionally reopen
+-- the same cached panel after combat lockdown clears.
+-------------------------------------------------------------------------------
+local optionsCombatActive = InCombatLockdown and InCombatLockdown() or false
+local optionsHiddenByCombat = false
+local suppressCombatCloseMessage = false
+local originalOptionsHide = EUI.Hide
+local originalPrintError = EUI.PrintError
+
+if type(originalOptionsHide) == "function" then
+    EUI.Hide = function(self, ...)
+        local frame = self and self._mainFrame
+        local combatStarting = InCombatLockdown and InCombatLockdown()
+            and not optionsCombatActive
+        if combatStarting and frame and frame:IsShown() then
+            if ns.Get("keepOptionsOpenInCombat") then
+                optionsHiddenByCombat = false
+                suppressCombatCloseMessage = true
+                return
+            end
+            optionsHiddenByCombat = true
+        end
+        return originalOptionsHide(self, ...)
+    end
+end
+
+if type(originalPrintError) == "function" then
+    EUI.PrintError = function(message, ...)
+        if suppressCombatCloseMessage
+            and message == "Options closed -- entering combat." then
+            suppressCombatCloseMessage = false
+            return
+        end
+        return originalPrintError(message, ...)
+    end
+end
+
+local optionsCombatEvents = CreateFrame("Frame")
+optionsCombatEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+optionsCombatEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+optionsCombatEvents:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_DISABLED" then
+        optionsCombatActive = true
+        return
+    end
+
+    optionsCombatActive = false
+    suppressCombatCloseMessage = false
+    local reopen = optionsHiddenByCombat
+        and ns.Get("restoreOptionsAfterCombat") == true
+    optionsHiddenByCombat = false
+    if reopen then
+        C_Timer.After(0, function()
+            if not (InCombatLockdown and InCombatLockdown())
+                and EUI._mainFrame and not EUI._mainFrame:IsShown() then
+                EUI:Show()
+            end
+        end)
+    end
+end)
+
+-------------------------------------------------------------------------------
+-- Escape-menu EllesmereUI button in combat. Native EllesmereUI deliberately
+-- hides both of its custom Game Menu buttons and returns before positioning
+-- them whenever combat lockdown is active. Run after its Layout hook, restore
+-- only the main options button, and reproduce the one-button spacing. The
+-- native global visibility setting remains authoritative.
+-------------------------------------------------------------------------------
+local gameMenuLayoutHooked = false
+local gameMenuBaseHeight
+local gameMenuWrappedButton
+local pendingOptionsOpen = false
+local deferredOptionsOnShow
+local optionsPrimeStarted = false
+
+local function CloseGameMenuAfterOptionsOpen()
+    local frame = EUI.GetMainFrame and EUI:GetMainFrame() or EUI._mainFrame
+    local menu = GameMenuFrame
+    if not (frame and frame:IsShown() and menu and menu:IsShown()) then return end
+
+    HideUIPanel(menu)
+    -- The panel manager can leave the Escape menu visible when this click is
+    -- handled during combat. The menu itself is safe to dismiss directly.
+    if menu:IsShown() then menu:Hide() end
+end
+
+local function GameMenuAnchor()
+    if not (GameMenuFrame and GameMenuFrame.buttonPool) then return end
+    local fallback
+    for menuButton in GameMenuFrame.buttonPool:EnumerateActive() do
+        local text = menuButton:GetText()
+        if text == BLIZZARD_STORE then return menuButton end
+        if text == GAMEMENU_OPTIONS then fallback = menuButton end
+    end
+    return fallback
+end
+
+local function UpdateGameMenuCombatButton()
+    local menu, button = GameMenuFrame, _G.EllesmereUI_GameMenuButton
+    if not (menu and button) then return end
+
+    if not (InCombatLockdown and InCombatLockdown()) then
+        local extra = button:IsShown() and 40 or 0
+        local unlock = _G.EllesmereUI_UnlockMenuButton
+        if unlock and unlock:IsShown() then extra = extra + 40 end
+        local height = menu:GetHeight()
+        if height and height > extra and (extra > 0 or not gameMenuBaseHeight) then
+            gameMenuBaseHeight = height - extra
+        end
+        return
+    end
+
+    if ns.Get("showGameMenuButtonInCombat") ~= true
+        or (EllesmereUIDB and EllesmereUIDB.hideGameMenuButton) then
+        button:Hide()
+        return
+    end
+
+    local anchorButton = GameMenuAnchor()
+    if not anchorButton then return end
+    local width, height = anchorButton:GetWidth(), anchorButton:GetHeight()
+    if width and width > 0 then button:SetSize(width, height or 35) end
+    if not button:GetText() or button:GetText() == "" then
+        button:SetText("EllesmereUI")
+    end
+    button:ClearAllPoints()
+    button:SetPoint("TOP", anchorButton, "BOTTOM", 0, -12)
+    button:Show()
+
+    local anchorIndex = anchorButton.layoutIndex
+    if anchorIndex and menu.buttonPool then
+        for menuButton in menu.buttonPool:EnumerateActive() do
+            local index = menuButton.layoutIndex
+            if index and index > anchorIndex then
+                local point, relative, relativePoint, x, y = menuButton:GetPoint(1)
+                if point then
+                    menuButton:ClearAllPoints()
+                    menuButton:SetPoint(point, relative, relativePoint, x, (y or 0) - 40)
+                end
+            end
+        end
+    end
+
+    gameMenuBaseHeight = gameMenuBaseHeight or menu:GetHeight()
+    menu:SetHeight(gameMenuBaseHeight + 40)
+end
+
+local function OpenBuiltOptionsInCombat()
+    local frame = EUI.GetMainFrame and EUI:GetMainFrame() or EUI._mainFrame
+    if not frame then
+        pendingOptionsOpen = true
+        if EUI.Print then EUI.Print("Options will open when combat ends.") end
+        return false
+    end
+
+    -- Re-show the cached panel without firing its normal OnShow sweep. That
+    -- sweep refreshes every registered options module and some of those page
+    -- builders are intentionally combat-blocked. Drain it once combat ends.
+    local onShow = frame:GetScript("OnShow")
+    if onShow then frame:SetScript("OnShow", nil) end
+    frame:Show()
+    if onShow then
+        frame:SetScript("OnShow", onShow)
+        deferredOptionsOnShow = onShow
+    end
+    if EUI.PadNative and EUI.PadNative() and EUI.RaiseGamePadCursor then
+        EUI.RaiseGamePadCursor()
+    end
+    return frame:IsShown()
+end
+
+local function InstallGameMenuCombatClick(button)
+    if gameMenuWrappedButton == button then return end
+    gameMenuWrappedButton = button
+    local nativeClick = button:GetScript("OnClick")
+    button:SetScript("OnClick", function(self, ...)
+        if ns.Get("showGameMenuButtonInCombat") == true
+            and InCombatLockdown and InCombatLockdown() then
+            if OpenBuiltOptionsInCombat() then CloseGameMenuAfterOptionsOpen() end
+            return
+        end
+        if nativeClick then
+            local result = nativeClick(self, ...)
+            CloseGameMenuAfterOptionsOpen()
+            return result
+        end
+    end)
+end
+
+local function PrimeOptionsPanel()
+    if optionsPrimeStarted or EUI._mainFrame
+        or ns.Get("showGameMenuButtonInCombat") ~= true
+        or (InCombatLockdown and InCombatLockdown()) then return end
+    optionsPrimeStarted = true
+    EUI:Show()
+
+    -- The first Show may split across one frame while the options companion
+    -- addon loads. Hide immediately after creation; timers run before the next
+    -- screen draw, so this initializes the cache without flashing the panel.
+    local attempts = 0
+    local function Finish()
+        attempts = attempts + 1
+        local frame = EUI.GetMainFrame and EUI:GetMainFrame() or EUI._mainFrame
+        if frame then
+            if frame:IsShown() then EUI:Hide() end
+            return
+        end
+        if attempts < 5 then C_Timer.After(0, Finish) end
+    end
+    C_Timer.After(0, Finish)
+end
+
+local function ApplyGameMenuCombatButton()
+    local button = _G.EllesmereUI_GameMenuButton
+    if not (GameMenuFrame and button) then return end
+    InstallGameMenuCombatClick(button)
+    if not gameMenuLayoutHooked then
+        gameMenuLayoutHooked = true
+        hooksecurefunc(GameMenuFrame, "Layout", UpdateGameMenuCombatButton)
+    end
+    if GameMenuFrame:IsShown() then GameMenuFrame:Layout() end
+end
+
+local gameMenuEvents = CreateFrame("Frame")
+gameMenuEvents:RegisterEvent("PLAYER_LOGIN")
+gameMenuEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+gameMenuEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+gameMenuEvents:SetScript("OnEvent", function(_, event)
+    C_Timer.After(0, function()
+        ApplyGameMenuCombatButton()
+        if event == "PLAYER_LOGIN" then
+            PrimeOptionsPanel()
+            return
+        end
+        if event ~= "PLAYER_REGEN_ENABLED" then return end
+        if pendingOptionsOpen then
+            pendingOptionsOpen = false
+            EUI:Show()
+            return
+        end
+        local onShow = deferredOptionsOnShow
+        deferredOptionsOnShow = nil
+        local frame = EUI.GetMainFrame and EUI:GetMainFrame() or EUI._mainFrame
+        if onShow and frame and frame:IsShown() then onShow(frame) end
+        PrimeOptionsPanel()
+    end)
+end)
 
 -------------------------------------------------------------------------------
 -- Gathering minimap tracking. WoW Forever exposes Find Herbs and Find
@@ -181,7 +497,6 @@ local function SyncGatheringTrackingEvents()
     QueueGatheringRestore(0)
 end
 
--------------------------------------------------------------------------------
 -- Player unit-frame conditional reveals. Ellesmere keeps visibility on a
 -- non-secure alpha wrapper, but group/driver modes may still secure-hide the
 -- underlying frame. Extending HealthVisibilityEnabled keeps the player frame
@@ -191,6 +506,8 @@ end
 local playerRevealHooked = false
 local playerRevealPending = false
 local playerRevealEvents
+local playerRevealResource = "health"
+local playerRevealVisState = {}
 
 local PLAYER_REGEN_AURAS = {}
 for _, spellID in ipairs({
@@ -213,10 +530,12 @@ local function AnyPlayerRevealEnabled()
         or ns.Get("showPlayerWhileChanneling")
 end
 
-local function SafeLessThan(current, maximum)
-    if IsSecret(current) or IsSecret(maximum) then return false end
-    return type(current) == "number" and type(maximum) == "number"
-        and maximum > 0 and current < maximum
+local function MissingResourceState(current, maximum)
+    if IsSecret(current) or IsSecret(maximum) then return nil end
+    if type(current) ~= "number" or type(maximum) ~= "number" or maximum <= 0 then
+        return false
+    end
+    return current < maximum
 end
 
 local function PlayerHasRegenAura()
@@ -240,24 +559,87 @@ local function PlayerHasRegenAura()
     return false
 end
 
-function ns.PlayerRevealActive()
-    if ns.Get("showPlayerOnMissingHealth")
-        and SafeLessThan(UnitHealth("player"), UnitHealthMax("player")) then
-        return true
+local function ResourceRevealCurve(frame, resource, baseAlpha)
+    local curveKey = resource == "health"
+        and "_euiCustomHealthRevealCurve" or "_euiCustomManaRevealCurve"
+    local alphaKey = resource == "health"
+        and "_euiCustomHealthRevealBase" or "_euiCustomManaRevealBase"
+    local curve = frame[curveKey]
+    if not curve then
+        curve = C_CurveUtil.CreateCurve()
+        curve:SetType(Enum.LuaCurveType.Step)
+        frame[curveKey] = curve
+    end
+    if frame[alphaKey] ~= baseAlpha then
+        curve:ClearPoints()
+        curve:AddPoint(0, 1)
+        curve:AddPoint(1, baseAlpha)
+        frame[alphaKey] = baseAlpha
+    end
+    return curve
+end
+
+-- Return the alpha for the custom reveal, preserving Ellesmere's normal alpha
+-- when no rule matches. Health and power values become protected secrets in
+-- combat on modern clients, so a secret value is never used as a Lua condition.
+-- A single protected resource can use Blizzard's curve API exactly. When both
+-- are protected, combat stays visible (the requested safe behavior); outside
+-- combat, the resource whose event triggered the refresh supplies the curve.
+local function PlayerRevealAlpha(frame, baseAlpha, inCombat)
+    -- Taxi flight protects player health and power even out of combat. Feeding
+    -- those secret values through the reveal curves can leave a full-resource
+    -- frame visibly latched for the entire trip. A taxi cannot be interrupted
+    -- to eat, cast, or spend resources, so let native visibility own it.
+    if _G.UnitOnTaxi and UnitOnTaxi("player") then return baseAlpha end
+
+    if ns.Get("showPlayerWhileEating") and PlayerHasRegenAura() then return 1 end
+    if ns.Get("showPlayerWhileChanneling") and UnitChannelInfo("player") then
+        return 1
     end
 
-    if ns.Get("showPlayerOnMissingMana") then
-        local mana = _G.Enum and Enum.PowerType and Enum.PowerType.Mana or 0
-        if SafeLessThan(UnitPower("player", mana), UnitPowerMax("player", mana)) then
-            return true
+    local healthEnabled = ns.Get("showPlayerOnMissingHealth")
+    local manaEnabled = ns.Get("showPlayerOnMissingMana")
+    local mana = _G.Enum and Enum.PowerType and Enum.PowerType.Mana or 0
+    local healthMissing
+    local manaMissing
+
+    if healthEnabled then
+        healthMissing = MissingResourceState(UnitHealth("player"), UnitHealthMax("player"))
+        if healthMissing == true then return 1 end
+    end
+    if manaEnabled then
+        local manaMaximum = UnitPowerMax("player", mana)
+        -- Classes without a mana pool should not turn the two-resource combat
+        -- fallback into an unconditional reveal.
+        if not IsSecret(manaMaximum)
+            and (type(manaMaximum) ~= "number" or manaMaximum <= 0) then
+            manaEnabled = false
+        else
+            manaMissing = MissingResourceState(UnitPower("player", mana), manaMaximum)
+            if manaMissing == true then return 1 end
         end
     end
 
-    if ns.Get("showPlayerWhileEating") and PlayerHasRegenAura() then return true end
-    if ns.Get("showPlayerWhileChanneling") and UnitChannelInfo("player") then
-        return true
+    local healthProtected = healthEnabled and healthMissing == nil
+    local manaProtected = manaEnabled and manaMissing == nil
+    if healthProtected and manaProtected then
+        if inCombat then return 1 end
+        if playerRevealResource == "mana" then
+            return UnitPowerPercent("player", mana, false,
+                ResourceRevealCurve(frame, "mana", baseAlpha))
+        end
+        return UnitHealthPercent("player", false,
+            ResourceRevealCurve(frame, "health", baseAlpha))
     end
-    return false
+    if healthProtected then
+        return UnitHealthPercent("player", false,
+            ResourceRevealCurve(frame, "health", baseAlpha))
+    end
+    if manaProtected then
+        return UnitPowerPercent("player", mana, false,
+            ResourceRevealCurve(frame, "mana", baseAlpha))
+    end
+    return baseAlpha
 end
 
 local function IsCustomRevealFrame(settings, frame)
@@ -267,6 +649,27 @@ local function IsCustomRevealFrame(settings, frame)
     end
     local override = EUI.VisOverrideValue and EUI.VisOverrideValue(settings)
     return (override or settings.barVisibility or "always") ~= "never"
+end
+
+local function CustomRevealVetoed(settings, hiddenByOptions, inCombat)
+    -- The custom conditions deliberately override ordinary visibility options
+    -- such as Hide Without Target / Hide Without Enemy: "show while injured"
+    -- must remain literal even when those normal-context filters are active.
+    -- Visibility-mode Hide lanes are different user-authored hard stops (for
+    -- example Hide Out of Combat), and remain terminal. A temporary Visibility
+    -- override replaces the underlying configuration and its stored vetoes.
+    local override = EUI.VisOverrideValue and EUI.VisOverrideValue(settings)
+    if override then return false end
+
+    local selection = EUI.GetActiveVisibilityModes
+        and EUI.GetActiveVisibilityModes(settings, "barVisibility")
+    if not (selection and EUI.VisModeHideVeto) then return false end
+    local inRaid = IsInRaid()
+    playerRevealVisState.inCombat = inCombat and true or false
+    playerRevealVisState.inRaid = inRaid
+    playerRevealVisState.inParty = not inRaid and IsInGroup()
+    return EUI.VisModeHideVeto(
+        selection, playerRevealVisState, EUI.VIS_CAPS_DEFAULT) and true or false
 end
 
 local function InstallPlayerRevealHooks()
@@ -279,9 +682,12 @@ local function InstallPlayerRevealHooks()
     local baseHealthEnabled = unitFrames.HealthVisibilityEnabled
     unitFrames.ResolveVisResting = function(settings, frame, extended, hiddenByOptions, inCombat)
         local alpha, hoverGated = baseResolve(settings, frame, extended, hiddenByOptions, inCombat)
-        if not hiddenByOptions and IsCustomRevealFrame(settings, frame)
-            and ns.PlayerRevealActive() then
-            return 1, false
+        if IsCustomRevealFrame(settings, frame)
+            and not CustomRevealVetoed(settings, hiddenByOptions, inCombat) then
+            -- Custom rules supplement native Show conditions. Explicit Hide
+            -- lanes and Never remain terminal. Preserve the native hover gate
+            -- so a full-resource frame still responds to mouseover normally.
+            return PlayerRevealAlpha(frame, alpha, inCombat), hoverGated
         end
         return alpha, hoverGated
     end
@@ -313,13 +719,27 @@ end
 local function SyncPlayerRevealEvents()
     if not playerRevealEvents then
         playerRevealEvents = CreateFrame("Frame")
-        playerRevealEvents:SetScript("OnEvent", function(_, _, unit)
+        playerRevealEvents:SetScript("OnEvent", function(_, event, unit, powerToken)
             if unit and unit ~= "player" then return end
+            if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
+                playerRevealResource = "health"
+            elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_POWER_UPDATE"
+                or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
+                if powerToken and powerToken ~= "MANA" then return end
+                playerRevealResource = "mana"
+            end
             QueuePlayerRevealRefresh()
         end)
     end
 
     playerRevealEvents:UnregisterAllEvents()
+    if AnyPlayerRevealEnabled() then
+        -- Repaint immediately when taxi protection begins or ends; resource
+        -- events alone are not guaranteed at either edge of a flight path.
+        playerRevealEvents:RegisterEvent("PLAYER_CONTROL_LOST")
+        playerRevealEvents:RegisterEvent("PLAYER_CONTROL_GAINED")
+        playerRevealEvents:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+    end
     if ns.Get("showPlayerOnMissingHealth") then
         playerRevealEvents:RegisterUnitEvent("UNIT_HEALTH", "player")
         playerRevealEvents:RegisterUnitEvent("UNIT_MAXHEALTH", "player")
@@ -381,33 +801,6 @@ local function ForEachChatFrame(callback)
             seen[frame] = true
             callback(frame)
         end
-    end
-end
-
--------------------------------------------------------------------------------
--- Flight timer: suppress only the centre label. The route post remains owned
--- and drawn by Forever Essentials.
--------------------------------------------------------------------------------
-local function FlightBar()
-    local entries = EUI._unlockRegisteredElements
-    local entry = entries and entries.EUI_FlightTimer
-    if not (entry and entry.getFrame) then return nil end
-    local ok, frame = pcall(entry.getFrame)
-    return ok and frame or nil
-end
-
-local function HideFlightLabel()
-    local bar = FlightBar()
-    local label = bar and bar.you and bar.you.label
-    if label then label:SetAlpha(0) end
-end
-
-local function ApplyFlightSetting()
-    if ns.Get("hideFlightYou") then
-        HideFlightLabel()
-    else
-        local timer = EUI._FlightTimer
-        if timer and timer.ApplyStyle then timer.ApplyStyle() end
     end
 end
 
@@ -748,9 +1141,20 @@ function ns.ApplyAll()
     tabsInteracting = false
     RestoreTabs()
     ApplyChatChrome()
-    ApplyFlightSetting()
+    if ns.ApplyFlightTweaks then ns.ApplyFlightTweaks() end
+    if ns.ApplyQuestTimerTweaks then ns.ApplyQuestTimerTweaks() end
+    if ns.ApplyAuraDurationBars then ns.ApplyAuraDurationBars() end
+    if ns.ApplyLootSessionTracker then ns.ApplyLootSessionTracker() end
+    if ns.ApplyChatHistoryRoutingFix then ns.ApplyChatHistoryRoutingFix() end
+    if ns.ApplyDamageMeterAdaptiveHeight then ns.ApplyDamageMeterAdaptiveHeight() end
+    if ns.ApplyNameplateThreatBars then ns.ApplyNameplateThreatBars() end
+    if ns.ApplyTargetTargetPowerColor then ns.ApplyTargetTargetPowerColor() end
+    if ns.ApplyPallyPowerAutoAssign then ns.ApplyPallyPowerAutoAssign() end
+    if ns.ApplyTaxiMapMover then ns.ApplyTaxiMapMover() end
+    ApplyGameMenuCombatButton()
     SyncPlayerRevealEvents()
     SyncGatheringTrackingEvents()
+    if ns.ApplyLowLevelQuestTracking then ns.ApplyLowLevelQuestTracking() end
 
     local wins = ChatWins()
     if wins then
@@ -786,8 +1190,6 @@ driver:SetScript("OnUpdate", function(_, delta)
     if elapsed < 0.10 then return end
     elapsed = 0
     PollChat()
-    if ns.Get("hideFlightYou") then HideFlightLabel() end
-
     chromeElapsed = chromeElapsed + 0.10
     if chromeElapsed >= 0.50 then
         chromeElapsed = 0

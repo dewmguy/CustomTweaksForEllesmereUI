@@ -1,14 +1,26 @@
 ## Interface: 120000, 120001, 120005, 120007, 120100, 120105, 16001
-## Title: |cff0cd29fEllesmereUI|r Custom Tweaks
+## Title: Custom Tweaks
 ## Category: |cff0cd29fEllesmere|rUI
 ## Group: EllesmereUI
-## Notes: Update-safe personal minimap, unit-frame, flight timer, and chat refinements for EllesmereUI.
+## Notes: Update-safe personal window, nameplate, damage-meter, aura-bar, quest-tracker, minimap, unit-frame, flight-timer, and chat refinements for EllesmereUI.
 ## Author: Jeremy Tilden
-## Version: 1.3.0
+## Version: 1.30.0
 ## Dependencies: EllesmereUI, EllesmereUIChat
-## OptionalDeps: EllesmereUIForeverEssentials, EllesmereUIUnitFrames
+## OptionalDeps: EllesmereUIForeverEssentials, EllesmereUIUnitFrames, EllesmereUIQuestTracker, EllesmereUINameplates, EllesmereUIDamageMeters, PallyPower
 ## SavedVariables: EllesmereUICustomTweaksDB
 ## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
 
 Core.lua
+NameplateThreatBars.lua
+TargetTargetPowerColor.lua
+LowLevelQuestTracking.lua
+MovableTaxiMap.lua
+DamageMeterAdaptiveHeight.lua
+PallyPowerAutoAssign.lua
+ChatHistoryRouting.lua
+TargetWhisper.lua
+QuestTimer.lua
+LootSessionTracker.lua
+AuraDurationBars.lua
+FlightTimer.lua
 Options.lua
