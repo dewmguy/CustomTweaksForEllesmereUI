@@ -231,9 +231,9 @@ local function RegisterOptions()
                   tooltip = "Targets the next multiple of 1,000 gold above your current wallet balance, then advances when reached." },
                 { isHeader = true, label = "Riding Goals" },
                 { key = "normalMount", label = "Normal Mount + Training",
-                  tooltip = "Targets Apprentice Riding plus a normal mount: 120g, or 108g with the home-faction Honored discount." },
+                  tooltip = "Targets Apprentice Riding plus a normal mount: 120g base; 114g Friendly, 108g Honored, 102g Revered, or 96g Exalted with your racial-capital faction." },
                 { key = "epicMount", label = "Epic Mount + Training",
-                  tooltip = "Targets Journeyman Riding plus an epic mount: 1,200g, or 1,080g with the home-faction Honored discount." },
+                  tooltip = "Targets Journeyman Riding plus an epic mount: 1,200g base; 1,140g Friendly, 1,080g Honored, 1,020g Revered, or 960g Exalted with your racial-capital faction." },
             }
             local xpGoalItems = {
                 { isHeader = true, label = "Recurring Goal" },

@@ -93,4 +93,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.32.0**
+Current addon version: **1.32.1**

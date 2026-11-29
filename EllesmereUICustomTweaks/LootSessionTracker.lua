@@ -19,11 +19,9 @@ local COPPER_PER_GOLD = 10000
 local MOUNT_TRAINING_COST = 100 * COPPER_PER_GOLD
 local MOUNT_ITEM_COST = 20 * COPPER_PER_GOLD
 local MOUNT_BASE_COST = MOUNT_TRAINING_COST + MOUNT_ITEM_COST
-local MOUNT_HONORED_COST = 108 * COPPER_PER_GOLD
 local EPIC_MOUNT_TRAINING_COST = 1000 * COPPER_PER_GOLD
 local EPIC_MOUNT_ITEM_COST = 200 * COPPER_PER_GOLD
 local EPIC_MOUNT_BASE_COST = EPIC_MOUNT_TRAINING_COST + EPIC_MOUNT_ITEM_COST
-local EPIC_MOUNT_HONORED_COST = 1080 * COPPER_PER_GOLD
 
 -- Total experience earned on reaching each level. Forever uses the original
 -- 1-60 curve; keeping the cumulative table makes milestone ETAs exact from
@@ -458,7 +456,7 @@ local function EstimatedDuration(remaining, perSecond)
     return Duration(seconds)
 end
 
-local function HomeFactionDiscount()
+local function HomeFactionDiscountRate()
     local _, race = UnitRace and UnitRace("player")
     if _G.issecretvalue and issecretvalue(race) then race = nil end
     local factionID = race and HOME_FACTION_BY_RACE[race]
@@ -469,18 +467,21 @@ local function HomeFactionDiscount()
     local faction = C_Reputation and C_Reputation.GetFactionDataByID
         and C_Reputation.GetFactionDataByID(factionID)
     local reaction = faction and Plain(faction.reaction, "number")
-    return reaction and reaction >= 5 or false
+    if not reaction and GetFactionInfoByID then
+        reaction = Plain(select(3, GetFactionInfoByID(factionID)), "number")
+    end
+
+    -- Reputation reactions: 4 Neutral, 5 Friendly, 6 Honored, 7 Revered,
+    -- 8 Exalted. Vendors discount another 5% at each positive standing.
+    if not reaction or reaction <= 4 then return 0 end
+    return math.min(0.20, (reaction - 4) * 0.05)
 end
 
 local function MountCost(epic)
-    -- Each checkpoint includes training and the mount. Forever applies the
-    -- racial-faction discount at Honored to both costs and does not deepen it
-    -- at Revered or Exalted: 120g/1,200g become 108g/1,080g.
-    if epic then
-        return HomeFactionDiscount() and EPIC_MOUNT_HONORED_COST
-            or EPIC_MOUNT_BASE_COST
-    end
-    return HomeFactionDiscount() and MOUNT_HONORED_COST or MOUNT_BASE_COST
+    -- Each checkpoint includes training and the mount. Apply the racial
+    -- capital vendor discount to both parts of the purchase.
+    local base = epic and EPIC_MOUNT_BASE_COST or MOUNT_BASE_COST
+    return math.floor(base * (1 - HomeFactionDiscountRate()) + 0.5)
 end
 
 local function GoalEnabled(setting, key)
@@ -890,6 +891,7 @@ events:RegisterEvent("CHAT_MSG_MONEY")
 events:RegisterEvent("CHAT_MSG_LOOT")
 events:RegisterEvent("PLAYER_MONEY")
 events:RegisterEvent("PLAYER_XP_UPDATE")
+events:RegisterEvent("UPDATE_FACTION")
 events:RegisterEvent("TIME_PLAYED_MSG")
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "TIME_PLAYED_MSG" then
