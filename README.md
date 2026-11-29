@@ -15,7 +15,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 
 ### Tooltips
 
-- Add a simple item-level row beneath item and icon identifiers on item tooltips.
+- Add a simple item-level row beneath EllesmereUI's item and icon identifiers using Blizzard's supported tooltip processor.
 
 ### Chat
 
@@ -28,7 +28,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 
 ### Flight timer
 
-- Learn actual completed route times and use them to correct later estimates.
+- Preserve earlier learned route samples by migrating them into EllesmereUI's native corrective flight timer.
 - Show flight-point markers at fixed positions with names available on hover.
 - Show the early-exit control only when another flight point will be passed.
 - Hide the redundant center marker and Blizzard flight-exit button.
@@ -93,4 +93,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.31.0**
+Current addon version: **1.32.0**

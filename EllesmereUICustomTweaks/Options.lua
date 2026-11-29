@@ -304,20 +304,6 @@ local function RegisterOptions()
             Toggle("hideBlizzardFlightExit", "Hide Blizzard Flight Exit",
                 "Hides Blizzard's duplicate early-landing button during taxi flights without affecting vehicle exit buttons."))
         y = y - h
-        _, h = W:DualRow(parent, y,
-            Toggle("learnFlightTimes", "Learn Actual Route Times",
-                "Records clean completed flights by their complete route and uses the learned time for future timers and flight-point tooltips."),
-            nil)
-        y = y - h
-        _, h = W:DualRow(parent, y,
-            { type = "button", text = "Clear Learned Route Times",
-              tooltip = "Forgets recorded flight durations. New clean flights will begin learning them again.",
-              onClick = function()
-                  ns.ResetFlightTimes()
-                  EUI:RefreshPage()
-              end },
-            nil)
-        y = y - h
         end
 
         if pageName == PAGE_PLAYER then

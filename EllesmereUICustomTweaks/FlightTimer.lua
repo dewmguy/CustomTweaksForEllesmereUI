@@ -2,10 +2,9 @@
 -- EllesmereUI Custom Tweaks: flight timer refinements.
 --
 -- Forever Essentials continues to own the flight bar, styling, mover, route
--- data, and native fallback estimate.  This file overlays fixed, hover-labelled
--- route points, trims the duplicate exit controls, and layers learned route
--- times on top.  No EllesmereUI file needs to be modified for the feature to
--- work.
+-- data, corrective route learning, tooltip estimate, and timer pacing. This
+-- file now limits itself to fixed hover-labelled route points and redundant
+-- exit-control cleanup. No EllesmereUI file needs to be modified.
 -------------------------------------------------------------------------------
 local _, ns = ...
 local EUI = _G.EllesmereUI
@@ -42,6 +41,26 @@ end
 
 local function NativeTimer()
     return EUI._FlightTimer
+end
+
+-- EllesmereUI 9.9.6 introduced native corrective route learning and taxi-map
+-- estimates. Use the owning addon's version rather than probing private state:
+-- the settings table does not contain a times field until the first landing.
+local function NativeOwnsFlightLearning()
+    local timer = NativeTimer()
+    if not (timer and type(timer.Cfg) == "function") then return false end
+    local getMetadata = _G.C_AddOns and _G.C_AddOns.GetAddOnMetadata
+        or _G.GetAddOnMetadata
+    if type(getMetadata) ~= "function" then return false end
+    local version = getMetadata("EllesmereUIForeverEssentials", "Version")
+    local major, minor, patch = tostring(version or ""):match("^(%d+)%.(%d+)%.(%d+)")
+    major, minor, patch = tonumber(major), tonumber(minor), tonumber(patch)
+    if not major then return false end
+    return major > 9 or (major == 9 and (minor > 9 or (minor == 9 and patch >= 6)))
+end
+
+local function UseCustomLearning()
+    return not NativeOwnsFlightLearning() and ns.Get("learnFlightTimes") == true
 end
 
 local function NativeGet(key, fallback)
@@ -285,6 +304,32 @@ local function Median(values)
     return (sorted[middle - 1] + sorted[middle]) / 2
 end
 
+-- Preserve corrections learned before EllesmereUI 9.9.6 by copying their
+-- rolling medians into the native route-time store once. Both stores use
+-- seconds normalized for the Frequent Flier bonus; only the key separator
+-- changed from ">" to ":".
+local function MigrateLegacyRouteTimes()
+    if not NativeOwnsFlightLearning() then return end
+    local db = DB()
+    if db.flightRoutesMigrated996 then return end
+
+    local timer = NativeTimer()
+    local ok, cfg = pcall(timer.Cfg)
+    if not ok or type(cfg) ~= "table" then return end
+    if type(cfg.times) ~= "table" then cfg.times = {} end
+
+    local routes = RouteDB(false)
+    for oldKey, entry in pairs(routes or {}) do
+        local learned = type(entry) == "table" and type(entry.times) == "table"
+            and Median(entry.times) or nil
+        local nativeKey = type(oldKey) == "string" and oldKey:gsub(">", ":") or nil
+        if learned and nativeKey and cfg.times[nativeKey] == nil then
+            cfg.times[nativeKey] = learned
+        end
+    end
+    db.flightRoutesMigrated996 = true
+end
+
 local function LearnedBase(routeKey)
     local routes = RouteDB(false)
     local entry = routes and routeKey and routes[routeKey]
@@ -294,7 +339,7 @@ end
 -- Times are stored without Frequent Flier's 20% bonus.  One account-wide
 -- route history can therefore serve characters both with and without it.
 local function RecordFlight(flight, elapsed)
-    if not (ns.Get("learnFlightTimes") and flight and flight.sawTaxi and not flight.early) then return end
+    if not (UseCustomLearning() and flight and flight.sawTaxi and not flight.early) then return end
     if not (flight.info and flight.info.key and type(elapsed) == "number" and elapsed >= 5 and elapsed <= 7200) then return end
 
     local normalized = elapsed * (flight.mult or 1)
@@ -335,13 +380,14 @@ end
 
 local function AddEstimatedTimeToTooltip(slot)
     if not NativeEnabled() then return end
-    local eta, learned = Estimate(RouteInfo(slot), ns.Get("learnFlightTimes"))
+    local eta, learned = Estimate(RouteInfo(slot), UseCustomLearning())
     if not eta then return end
     GameTooltip:AddLine("Estimated flight time: " .. FormatTime(eta) .. (learned and " (learned)" or ""), 0.45, 0.8, 1)
     GameTooltip:Show()
 end
 
 local function HookTooltips()
+    if NativeOwnsFlightLearning() then return end
     if not classicTooltipHooked and type(TaxiNodeOnButtonEnter) == "function" then
         hooksecurefunc("TaxiNodeOnButtonEnter", function(button)
             if button then AddEstimatedTimeToTooltip(button:GetID()) end
@@ -406,7 +452,7 @@ local function StyleCustomTime(bar)
 end
 
 local function ApplyLearnedDisplay(flight)
-    if not (flight and flight.eta and not flight.early and ns.Get("learnFlightTimes")) then return false end
+    if not (flight and flight.eta and not flight.early and UseCustomLearning()) then return false end
     local bar = FlightBar()
     if not (bar and bar:IsShown() and bar.time and bar.track) then return false end
 
@@ -479,7 +525,7 @@ local function StartFlight()
     local info = pending.info
     pending = nil
     local mult = SpeedMultiplier()
-    local learned = ns.Get("learnFlightTimes") and info.key and LearnedBase(info.key)
+    local learned = UseCustomLearning() and info.key and LearnedBase(info.key)
     active = {
         info = info,
         start = GetTime(),
@@ -520,12 +566,13 @@ function ns.ResetFlightTimes()
 end
 
 function ns.ApplyFlightTweaks()
+    MigrateLegacyRouteTimes()
     HookFlightAPI()
     local timer = NativeTimer()
     if timer and timer.ApplyStyle then timer.ApplyStyle() end
 
     if active then
-        local learned = ns.Get("learnFlightTimes") and active.info.key and LearnedBase(active.info.key)
+        local learned = UseCustomLearning() and active.info.key and LearnedBase(active.info.key)
         active.eta = learned and learned / active.mult or nil
         if active.eta then
             ApplyLearnedDisplay(active)
@@ -573,7 +620,7 @@ events:SetScript("OnUpdate", function(_, delta)
         FinishFlight(flight.sawTaxi and not flight.early)
         return
     end
-    if flight.eta and not flight.early and ns.Get("learnFlightTimes") then
+    if flight.eta and not flight.early and UseCustomLearning() then
         UpdateLearnedDisplay(flight, elapsed)
     elseif flight.applied then
         RestoreNativeDisplay(flight, true)
