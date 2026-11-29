@@ -1,8 +1,65 @@
 # EllesmereUI Custom Tweaks
 
-A standalone companion addon containing personal, update-safe refinements for EllesmereUI.
+**Custom Tweaks** is a standalone companion addon for EllesmereUI. It collects personal interface refinements that are either unavailable in the native settings or need more control than the native implementation provides.
 
-All custom runtime code is contained in the `EllesmereUICustomTweaks` directory. The addon uses EllesmereUI's public libraries and hooks to override or replace presentation without distributing modified copies of EllesmereUI.
+All custom runtime code lives inside the `EllesmereUICustomTweaks` directory. The addon builds on EllesmereUI's public libraries, frames, settings widgets, and hooks; it does not distribute modified copies of the native EllesmereUI addons.
+
+## Settings overview
+
+The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Available pages and controls are shown only when their related addon or client feature is present.
+
+### Windows and options
+
+- Keep or restore the EllesmereUI options window around combat restrictions.
+- Show the EllesmereUI entry from the Escape menu when appropriate.
+- Make the taxi map movable and remember its position.
+
+### Chat
+
+- Fade older chat lines after a configurable delay and restore them on interaction.
+- Auto-hide chat tabs, including tabs on detached chat windows.
+- Add a configurable input-border color, including channel and EllesmereUI accent colors.
+- Hide Blizzard chat collapse buttons.
+- Prevent numbered public-channel history from replaying into unrelated chat windows after reloads.
+- Use `/tt` to begin a whisper to the current player target.
+
+### Flight timer
+
+- Learn actual completed route times and use them to correct later estimates.
+- Show flight-point markers at fixed positions with names available on hover.
+- Show the early-exit control only when another flight point will be passed.
+- Hide the redundant center marker and Blizzard flight-exit button.
+
+### Aura duration bars
+
+- Present selected buffs as horizontal duration bars rather than square aura icons.
+- Reuse EllesmereUI's assigned aura filters and extra-spell lists.
+- Track player and pet buffs, important buffs, and supported camp or resting progress.
+- Control duration limits, sorting, ascending or descending order, width, fonts, colors, icons, stacks, and player-frame-linked visibility.
+
+### Loot Feed, gold, and experience
+
+- Add durable gold and XP session accounting that survives reloads and relogs.
+- Account for spending as well as income.
+- Show hourly rates based on session time or character `/played` time.
+- Display selectable gold, riding, next-level, and level-milestone goals.
+- Customize the combined widget background and Loot Feed display duration.
+
+### Unit frames and nameplates
+
+- Reveal the player frame for missing health or mana, eating or drinking, and channeling.
+- Color target-of-target power bars by class.
+- Add configurable threat bars to nameplates.
+
+### Quest tracker and minimap
+
+- Make native quest timer bars full width and customize their empty-background color.
+- Keep gathering and low-level quest minimap tracking enabled.
+
+### Damage meters and PallyPower
+
+- Fit damage-meter height to the number of visible result bars, with unit and height limits.
+- Run PallyPower Auto Assign when assignment tables are empty without replacing existing manual assignments.
 
 ## Installation
 
@@ -10,10 +67,27 @@ All custom runtime code is contained in the `EllesmereUICustomTweaks` directory.
 2. Copy the `EllesmereUICustomTweaks` directory into:
    `World of Warcraft/_forever_/Interface/AddOns/`
 3. Keep EllesmereUI and EllesmereUIChat installed.
-4. Restart World of Warcraft or reload the interface.
+4. Install any optional EllesmereUI modules used by the features you enable.
+5. Restart World of Warcraft or reload the interface.
 
-Settings are available under **EllesmereUI → Custom Tweaks**.
+Open **EllesmereUI → Custom Tweaks** to configure the addon.
 
-## Current version
+## Dependencies
 
-Version 1.30.0
+Required:
+
+- EllesmereUI
+- EllesmereUIChat
+
+Optional integrations:
+
+- EllesmereUIForeverEssentials
+- EllesmereUIUnitFrames
+- EllesmereUIQuestTracker
+- EllesmereUINameplates
+- EllesmereUIDamageMeters
+- PallyPower
+
+## Version
+
+Current addon version: **1.30.0**
