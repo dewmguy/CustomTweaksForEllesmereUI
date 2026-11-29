@@ -1,5 +1,4 @@
-# EllesmereUI Custom Tweaks
-
+# Custom Tweaks for Ellesmere UI
 **Custom Tweaks** is a standalone companion addon for EllesmereUI. It collects personal interface refinements that are either unavailable in the native settings or need more control than the native implementation provides.
 
 All custom runtime code lives inside the `EllesmereUICustomTweaks` directory. The addon builds on EllesmereUI's public libraries, frames, settings widgets, and hooks; it does not distribute modified copies of the native EllesmereUI addons.
