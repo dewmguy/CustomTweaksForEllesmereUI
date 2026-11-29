@@ -44,7 +44,6 @@ local function RegisterOptions()
 
     local PAGE_OPTIONS = "Options Window"
     local PAGE_WINDOWS = "Windows"
-    local PAGE_TOOLTIPS = "Tooltips"
     local PAGE_MINIMAP = "Minimap"
     local PAGE_QUEST = "Quest Tracker"
     local PAGE_LOOT = "Loot Feed"
@@ -59,7 +58,7 @@ local function RegisterOptions()
     local PAGE_CHAT_TABS = "Chat Tabs"
     local PAGE_CHAT_CONTROLS = "Chat Controls"
 
-    local pages = { PAGE_OPTIONS, PAGE_WINDOWS, PAGE_TOOLTIPS }
+    local pages = { PAGE_OPTIONS, PAGE_WINDOWS }
     if EUI.IS_FOREVER then
         pages[#pages + 1] = PAGE_MINIMAP
         pages[#pages + 1] = PAGE_QUEST
@@ -112,15 +111,6 @@ local function RegisterOptions()
               onClick = function()
                   if ns.ResetTaxiMapPosition then ns.ResetTaxiMapPosition() end
               end })
-        y = y - h
-        end
-
-        if pageName == PAGE_TOOLTIPS then
-        _, h = W:SectionHeader(parent, "ITEM TOOLTIPS", y); y = y - h
-        _, h = W:DualRow(parent, y,
-            Toggle("showTooltipItemLevel", "Show Item Level",
-                "Adds an Item Level row after the item and icon identifiers at the bottom of item tooltips."),
-            nil)
         y = y - h
         end
 
@@ -1091,7 +1081,7 @@ local function RegisterOptions()
         return math.abs(y)
     end
 
-    local description = "Personal tooltip, window, nameplate, damage-meter, aura-bar, quest-tracker, minimap, unit-frame, PallyPower, flight-timer, and chat refinements for EllesmereUI."
+    local description = "Personal window, nameplate, damage-meter, aura-bar, quest-tracker, minimap, unit-frame, PallyPower, flight-timer, and chat refinements for EllesmereUI."
     local function ResetAll()
         ns.Reset()
         if EUI.InvalidatePageCache then EUI:InvalidatePageCache() end
@@ -1103,7 +1093,6 @@ local function RegisterOptions()
         local keys = {
             [PAGE_OPTIONS] = "options",
             [PAGE_WINDOWS] = "windows",
-            [PAGE_TOOLTIPS] = "tooltips",
             [PAGE_MINIMAP] = "minimap",
             [PAGE_QUEST] = "quest-tracker",
             [PAGE_LOOT] = "loot-feed",
@@ -1150,7 +1139,7 @@ local function RegisterOptions()
         description = description,
         pages = pages,
         buildPage = BuildPage,
-        searchTerms = "custom tweaks tooltip item level ilevel itemid iconid options window escape esc game menu pause button combat reopen windows movable move taxi map flight map position reset aura duration bars buffs my timed player cast pet filter spell timer status elvui sleeping bag well rested stack campfire welcoming camp benefits blizzard important sort sorting expiration name direction reverse layout visibility bar style texture match follow player frame visibility opacity fade mouseover combat health width maximum duration cutoff hide long font typography outline shadow name size color stack target of target targettarget power bar class color quest tracker timed quest time remaining full width empty background color minimap gathering tracking herbs minerals low level trivial quests player unit frame health mana eating drinking channeling nameplate threat bar aggro tank dps pallypower auto assign assignment blessing empty flight timer you route fixed marker flight point hover early exit blizzard learn actual time clear loot gold xp widget solid gradient background color hourly average played time goal goals wallet level 30 40 50 60 mount training epic 10 100 1000 chat fade history duplicate replay reload numbered public channels cross window tabs collapse input border channel target whisper tell tt",
+        searchTerms = "custom tweaks options window escape esc game menu pause button combat reopen windows movable move taxi map flight map position reset aura duration bars buffs my timed player cast pet filter spell timer status elvui sleeping bag well rested stack campfire welcoming camp benefits blizzard important sort sorting expiration name direction reverse layout visibility bar style texture match follow player frame visibility opacity fade mouseover combat health width maximum duration cutoff hide long font typography outline shadow name size color stack target of target targettarget power bar class color quest tracker timed quest time remaining full width empty background color minimap gathering tracking herbs minerals low level trivial quests player unit frame health mana eating drinking channeling nameplate threat bar aggro tank dps pallypower auto assign assignment blessing empty flight timer you route fixed marker flight point hover early exit blizzard learn actual time clear loot gold xp widget solid gradient background color hourly average played time goal goals wallet level 30 40 50 60 mount training epic 10 100 1000 chat fade history duplicate replay reload numbered public channels cross window tabs collapse input border channel target whisper tell tt",
         onReset = ResetAll,
     })
     registered = EUI._modules and EUI._modules[ADDON_NAME] ~= nil or false

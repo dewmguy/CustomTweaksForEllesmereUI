@@ -13,10 +13,6 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 - Show the EllesmereUI entry from the Escape menu when appropriate.
 - Make the taxi map movable and remember its position.
 
-### Tooltips
-
-- Add a simple item-level row beneath item and icon identifiers on item tooltips.
-
 ### Chat
 
 - Fade older chat lines after a configurable delay and restore them on interaction.
@@ -93,4 +89,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.31.0**
+Current addon version: **1.30.0**
