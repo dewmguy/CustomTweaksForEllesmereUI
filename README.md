@@ -44,7 +44,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 
 - Add durable gold and XP session accounting that survives reloads and relogs.
 - Account for spending as well as income.
-- Show hourly rates based on session time or character `/played` time.
+- Show hourly rates and goal predictions using a recent 30-minute weighted average or character `/played` time.
 - Display selectable gold, riding, next-level, and level-milestone goals.
 - Customize the combined widget background and Loot Feed display duration.
 
@@ -93,4 +93,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.32.1**
+Current addon version: **1.33.0**

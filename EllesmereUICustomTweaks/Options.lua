@@ -172,7 +172,7 @@ local function RegisterOptions()
             _, h = W:DualRow(parent, y,
                 durableLoot,
                 { type = "button", text = "Reset Cached Session",
-                  tooltip = "Clears the durable Loot Feed gold, spending, XP, and elapsed-time counters for this character. Character /played averages are lifetime values and are not reset.",
+                  tooltip = "Clears the durable Loot Feed gold, spending, XP, elapsed-time counters, and 30-minute prediction history for this character. Character /played averages are lifetime values and are not reset.",
                   disabled = function() return not ns.Get("durableLootSession") end,
                   onClick = function()
                       if ns.ResetLootSession then ns.ResetLootSession() end
@@ -180,7 +180,7 @@ local function RegisterOptions()
             y = y - h
 
             local playedRates = Toggle("lootRatesUsePlayedTime", "Use /played for Hourly Averages",
-                "Bases gold/hour on this character's current wallet and XP/hour on all XP earned toward the current level, divided by total character /played time. Cached session totals remain unchanged.")
+                "Bases gold/hour on this character's current wallet and XP/hour on all XP earned toward the current level, divided by total character /played time. When disabled, hourly rates and goal times use a recent 30-minute weighted average. Cached session totals remain unchanged.")
             playedRates.disabled = function() return not ns.Get("durableLootSession") end
             _, h = W:DualRow(parent, y, playedRates, nil)
             y = y - h

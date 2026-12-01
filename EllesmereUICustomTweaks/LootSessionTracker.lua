@@ -14,6 +14,10 @@ if not (EUI and EUI.IS_FOREVER) then return end
 local MONEY_ICON = "Interface\\Icons\\INV_Misc_Coin_02"
 local XP_ICON = "Interface\\Icons\\XP_Icon"
 local RATE_FLOOR = 60
+local RECENT_RATE_WINDOW = 30 * 60
+local RECENT_RATE_HALF_LIFE = 15 * 60
+local RECENT_RATE_BUCKET = 60
+local RECENT_RATE_DECAY = math.log(2) / RECENT_RATE_HALF_LIFE
 local COMMIT_INTERVAL = 60
 local COPPER_PER_GOLD = 10000
 local MOUNT_TRAINING_COST = 100 * COPPER_PER_GOLD
@@ -173,6 +177,8 @@ local function EmptyState()
         spent = 0,
         xp = 0,
         elapsed = 0,
+        rateBuckets = {},
+        rateHistoryStart = 0,
         started = false,
         lastSeen = time and time() or 0,
     }
@@ -185,6 +191,17 @@ local function NormalizeState(saved)
     saved.spent = math.max(0, tonumber(saved.spent) or 0)
     saved.xp = math.max(0, tonumber(saved.xp) or 0)
     saved.elapsed = math.max(0, tonumber(saved.elapsed) or 0)
+    saved.rateBuckets = type(saved.rateBuckets) == "table" and saved.rateBuckets or {}
+    saved.rateHistoryStart = math.max(0, math.min(saved.elapsed,
+        tonumber(saved.rateHistoryStart) or saved.elapsed))
+    for minute, bucket in pairs(saved.rateBuckets) do
+        if type(minute) ~= "number" or type(bucket) ~= "table" then
+            saved.rateBuckets[minute] = nil
+        else
+            bucket.gold = math.max(0, tonumber(bucket.gold) or 0)
+            bucket.xp = math.max(0, tonumber(bucket.xp) or 0)
+        end
+    end
     saved.started = saved.started == true
     saved.lastSeen = tonumber(saved.lastSeen) or 0
     return saved
@@ -244,12 +261,90 @@ local function BeginSession()
     return s
 end
 
+local function AddRateGain(s, kind, amount)
+    local field
+    if kind == "coin" or kind == "items" then
+        field = "gold"
+    elseif kind == "xp" then
+        field = "xp"
+    else
+        return
+    end
+
+    local elapsed = Elapsed()
+    local minute = math.floor(elapsed / RECENT_RATE_BUCKET)
+    s.rateBuckets = type(s.rateBuckets) == "table" and s.rateBuckets or {}
+    local bucket = s.rateBuckets[minute]
+    if type(bucket) ~= "table" then
+        bucket = { gold = 0, xp = 0 }
+        s.rateBuckets[minute] = bucket
+    end
+    bucket[field] = (tonumber(bucket[field]) or 0) + amount
+
+    -- Retain only the buckets that can overlap the current 30-minute window.
+    local oldest = math.floor(math.max(0, elapsed - RECENT_RATE_WINDOW)
+        / RECENT_RATE_BUCKET)
+    for index in pairs(s.rateBuckets) do
+        if type(index) ~= "number" or index < oldest then
+            s.rateBuckets[index] = nil
+        end
+    end
+end
+
 local function Add(kind, amount)
     amount = tonumber(amount)
     if not amount or amount <= 0 then return end
     local s = BeginSession()
     s[kind] = (tonumber(s[kind]) or 0) + amount
+    AddRateGain(s, kind, amount)
     s.lastSeen = time and time() or s.lastSeen
+end
+
+local function RecentWeightedRate(s, field, elapsed)
+    local historyStart = math.max(0, math.min(elapsed,
+        tonumber(s.rateHistoryStart) or elapsed))
+    local sampleSeconds = math.min(RECENT_RATE_WINDOW, elapsed - historyStart)
+    if sampleSeconds <= 0 then return nil, 0 end
+
+    local windowStart = elapsed - sampleSeconds
+    local weightedAmount = 0
+    local buckets = type(s.rateBuckets) == "table" and s.rateBuckets or {}
+    for minute, bucket in pairs(buckets) do
+        if type(minute) == "number" and type(bucket) == "table" then
+            local bucketStart = minute * RECENT_RATE_BUCKET
+            local bucketEnd = bucketStart + RECENT_RATE_BUCKET
+            local overlapStart = math.max(windowStart, bucketStart)
+            local overlapEnd = math.min(elapsed, bucketEnd)
+            if overlapEnd > overlapStart then
+                -- Minute buckets keep SavedVariables compact. Their midpoint is
+                -- a sufficiently precise timestamp for a 30-minute forecast.
+                local midpoint = (overlapStart + overlapEnd) / 2
+                local weight = math.exp(-RECENT_RATE_DECAY * (elapsed - midpoint))
+                weightedAmount = weightedAmount
+                    + math.max(0, tonumber(bucket[field]) or 0) * weight
+            end
+        end
+    end
+
+    -- Integral of the exponential weighting curve across the observed active
+    -- play time. Offline time never enters elapsed, so it cannot depress the
+    -- forecast or evict useful recent buckets.
+    local weightedSeconds = (1 - math.exp(-RECENT_RATE_DECAY * sampleSeconds))
+        / RECENT_RATE_DECAY
+    if weightedSeconds <= 0 then return nil, sampleSeconds end
+    return weightedAmount / weightedSeconds, sampleSeconds
+end
+
+local function AdaptiveRate(s, field, amount, elapsed)
+    local sessionRate = amount / math.max(elapsed, RATE_FLOOR)
+    local recentRate, sampleSeconds = RecentWeightedRate(s, field, elapsed)
+    if not recentRate then return sessionRate end
+
+    -- Existing characters begin with only cumulative session totals. Blend the
+    -- new estimate in while its 30-minute history fills instead of abruptly
+    -- replacing a stable session average with a nearly empty sample.
+    local blend = math.min(1, sampleSeconds / RECENT_RATE_WINDOW)
+    return sessionRate + (recentRate - sessionRate) * blend
 end
 
 local function NativeLoot()
@@ -818,28 +913,25 @@ local function PaintSummary()
 
     local s = SessionState()
     local elapsed = Elapsed()
-    local divisor = math.max(elapsed, RATE_FLOOR)
     local gross = s.coin + s.items
     local net = gross - s.spent
     local wallet = Plain(GetMoney and GetMoney(), "number") or 0
     local currentXP = Plain(UnitXP and UnitXP("player"), "number")
     local maximumXP = Plain(UnitXPMax and UnitXPMax("player"), "number")
     local currentLevel = Plain(UnitLevel and UnitLevel("player"), "number")
-    local goldRateAmount = gross
-    local xpRateAmount = s.xp
+    local goldPerSecond = AdaptiveRate(s, "gold", gross, elapsed)
+    local xpPerSecond = AdaptiveRate(s, "xp", s.xp, elapsed)
     if ns.Get("lootRatesUsePlayedTime") == true then
         local played = CharacterPlayedTime()
         local lifetimeXP = CharacterTotalXP(currentLevel, currentXP)
         if played and lifetimeXP then
-            divisor = math.max(played, RATE_FLOOR)
+            local divisor = math.max(played, RATE_FLOOR)
             -- WoW exposes lifetime XP progress, but not lifetime gross coin
             -- earned. Current wallet is therefore the honest net-gold basis.
-            goldRateAmount = wallet
-            xpRateAmount = lifetimeXP
+            goldPerSecond = wallet / divisor
+            xpPerSecond = lifetimeXP / divisor
         end
     end
-    local goldPerSecond = goldRateAmount / divisor
-    local xpPerSecond = xpRateAmount / divisor
     row.goldRate:SetText(EUI.Lf("%s / hr", Money(goldPerSecond * 3600)))
     row.goldTotal:SetText(SessionMoney(net))
     row.mountETA:SetText(SoonestGoldGoal(wallet, goldPerSecond))
