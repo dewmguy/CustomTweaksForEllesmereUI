@@ -51,6 +51,7 @@ local function RegisterOptions()
     local PAGE_FLIGHT = "Flight Timer"
     local PAGE_PLAYER = "Player Frame"
     local PAGE_TARGETTARGET = "Target of Target"
+    local PAGE_DATABARS = "Data Bars"
     local PAGE_AURAS = "Aura Bars"
     local PAGE_NAMEPLATES = "Nameplates"
     local PAGE_DAMAGE = "Damage Meters"
@@ -68,6 +69,7 @@ local function RegisterOptions()
     pages[#pages + 1] = PAGE_FLIGHT
     pages[#pages + 1] = PAGE_PLAYER
     pages[#pages + 1] = PAGE_TARGETTARGET
+    pages[#pages + 1] = PAGE_DATABARS
     pages[#pages + 1] = PAGE_AURAS
     pages[#pages + 1] = PAGE_NAMEPLATES
     pages[#pages + 1] = PAGE_DAMAGE
@@ -841,6 +843,50 @@ local function RegisterOptions()
             y = y - h
         end
 
+        if pageName == PAGE_DATABARS then
+            _, h = W:SectionHeader(parent, "EXPERIENCE BAR", y); y = y - h
+            _, h = W:DualRow(parent, y,
+                Toggle("xpQuestGradientBlend", "Blend Quest XP Colors",
+                    "When EllesmereUI's Quest XP Overlay and a progression-aligned gradient Fill Style are enabled, blends Gradient Start into Gradient End, Completed Color, and Incomplete Color across their actual XP segments. Quest values and filters remain native."),
+                nil)
+            y = y - h
+
+            local customRepBackground = Toggle(
+                "repBarCustomBackground", "Custom Reputation Background",
+                "Overrides only the empty-track background of EllesmereUI's reputation bar.")
+            customRepBackground.setValue = function(value)
+                ns.Set("repBarCustomBackground", value)
+                EUI:RefreshPage()
+            end
+            _, h = W:SectionHeader(parent, "REPUTATION BAR", y); y = y - h
+            _, h = W:DualRow(parent, y,
+                customRepBackground,
+                { type = "multiSwatch", text = "Background Color",
+                  disabled = function()
+                      return ns.Get("repBarCustomBackground") ~= true
+                  end,
+                  swatches = {
+                      { tooltip = "Reputation Background Color", hasAlpha = true,
+                        getValue = function()
+                            local c = ns.Get("repBarBackgroundColor")
+                                or ns.DEFAULTS.repBarBackgroundColor
+                            return c.r or 0, c.g or 0, c.b or 0,
+                                c.a == nil and 1 or c.a
+                        end,
+                        setValue = function(r, g, b, a)
+                            ns.Set("repBarBackgroundColor", {
+                                r = r, g = g, b = b, a = a == nil and 1 or a,
+                            })
+                        end },
+                  } })
+            y = y - h
+            _, h = W:DualRow(parent, y,
+                Toggle("repBarFillGradient", "Fill-to-Background Gradient",
+                    "Blends the reputation bar's native reactive, accent, or custom fill color into the selected background color along the direction of progress."),
+                nil)
+            y = y - h
+        end
+
         if pageName == PAGE_DAMAGE then
             local meterOff = function()
                 return ns.Get("damageMetersAdaptiveHeight") ~= true
@@ -1077,7 +1123,7 @@ local function RegisterOptions()
         return math.abs(y)
     end
 
-    local description = "Personal tooltip, window, nameplate, damage-meter, aura-bar, quest-tracker, minimap, unit-frame, PallyPower, flight-timer, and chat refinements for EllesmereUI."
+    local description = "Personal tooltip, window, data-bar, nameplate, damage-meter, aura-bar, quest-tracker, minimap, unit-frame, PallyPower, flight-timer, and chat refinements for EllesmereUI."
     local function ResetAll()
         ns.Reset()
         if EUI.InvalidatePageCache then EUI:InvalidatePageCache() end
@@ -1096,6 +1142,7 @@ local function RegisterOptions()
             [PAGE_FLIGHT] = "flight-timer",
             [PAGE_PLAYER] = "player-frame",
             [PAGE_TARGETTARGET] = "target-of-target",
+            [PAGE_DATABARS] = "data-bars",
             [PAGE_AURAS] = "aura-bars",
             [PAGE_NAMEPLATES] = "nameplates",
             [PAGE_DAMAGE] = "damage-meters",
@@ -1136,7 +1183,7 @@ local function RegisterOptions()
         description = description,
         pages = pages,
         buildPage = BuildPage,
-        searchTerms = "custom tweaks tooltip item level ilevel itemid iconid options window escape esc game menu pause button combat reopen windows movable move taxi map flight map position reset aura duration bars buffs my timed player cast pet filter spell timer status elvui sleeping bag well rested stack campfire welcoming camp benefits blizzard important sort sorting expiration name direction reverse layout visibility bar style texture match follow player frame visibility opacity fade mouseover combat health width maximum duration cutoff hide long font typography outline shadow name size color stack target of target targettarget power bar class color quest tracker timed quest time remaining full width empty background color minimap gathering tracking herbs minerals low level trivial quests player unit frame health mana eating drinking channeling nameplate threat bar aggro tank dps pallypower auto assign assignment blessing empty flight timer you route fixed marker flight point hover early exit blizzard learn actual time clear loot gold xp widget solid gradient background color hourly average played time goal goals wallet level 30 40 50 60 mount training epic 10 100 1000 chat fade history duplicate replay reload numbered public channels cross window tabs collapse input border channel target whisper tell tt",
+        searchTerms = "custom tweaks tooltip item level ilevel itemid iconid options window escape esc game menu pause button combat reopen windows movable move taxi map flight map position reset aura duration bars buffs my timed player cast pet filter spell timer status elvui sleeping bag well rested stack campfire welcoming camp benefits blizzard important sort sorting expiration name direction reverse layout visibility bar style texture match follow player frame visibility opacity fade mouseover combat health width maximum duration cutoff hide long font typography outline shadow name size color stack target of target targettarget power bar class color quest tracker timed quest time remaining full width empty background color minimap gathering tracking herbs minerals low level trivial quests player unit frame health mana eating drinking channeling nameplate threat bar aggro tank dps pallypower auto assign assignment blessing empty flight timer you route fixed marker flight point hover early exit blizzard learn actual time clear loot gold xp widget solid gradient background color hourly average played time goal goals wallet level 30 40 50 60 mount training epic 10 100 1000 experience reputation rep quest overlay completed incomplete blend data bars chat fade history duplicate replay reload numbered public channels cross window tabs collapse input border channel target whisper tell tt",
         onReset = ResetAll,
     })
     registered = EUI._modules and EUI._modules[ADDON_NAME] ~= nil or false

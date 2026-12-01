@@ -36,6 +36,10 @@ local DEFAULTS = {
     showPlayerWhileEating = true,
     showPlayerWhileChanneling = true,
     targetTargetClassPower = true,
+    xpQuestGradientBlend = true,
+    repBarCustomBackground = true,
+    repBarBackgroundColor = { r = 0, g = 0, b = 0, a = 1 },
+    repBarFillGradient = true,
     questTimerFullWidth = true,
     questTimerEmptyColor = { r = 0.15, g = 0.15, b = 0.15, a = 0.8 },
     alwaysGatheringTracking = true,
@@ -1150,6 +1154,7 @@ function ns.ApplyAll()
     if ns.ApplyDamageMeterAdaptiveHeight then ns.ApplyDamageMeterAdaptiveHeight() end
     if ns.ApplyNameplateThreatBars then ns.ApplyNameplateThreatBars() end
     if ns.ApplyTargetTargetPowerColor then ns.ApplyTargetTargetPowerColor() end
+    if ns.ApplyDataBarGradients then ns.ApplyDataBarGradients() end
     if ns.ApplyPallyPowerAutoAssign then ns.ApplyPallyPowerAutoAssign() end
     if ns.ApplyTaxiMapMover then ns.ApplyTaxiMapMover() end
     if ns.ApplyTooltipItemLevel then ns.ApplyTooltipItemLevel() end

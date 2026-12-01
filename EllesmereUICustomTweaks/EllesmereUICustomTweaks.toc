@@ -2,17 +2,18 @@
 ## Title: Custom Tweaks
 ## Category: |cff0cd29fEllesmere|rUI
 ## Group: EllesmereUI
-## Notes: Update-safe personal tooltip, window, nameplate, damage-meter, aura-bar, quest-tracker, minimap, unit-frame, flight-timer, and chat refinements for EllesmereUI.
+## Notes: Update-safe personal tooltip, window, data-bar, nameplate, damage-meter, aura-bar, quest-tracker, minimap, unit-frame, flight-timer, and chat refinements for EllesmereUI.
 ## Author: Jeremy Tilden
-## Version: 1.33.0
+## Version: 1.34.0
 ## Dependencies: EllesmereUI, EllesmereUIChat
-## OptionalDeps: EllesmereUIForeverEssentials, EllesmereUIUnitFrames, EllesmereUIQuestTracker, EllesmereUINameplates, EllesmereUIDamageMeters, PallyPower
+## OptionalDeps: EllesmereUIActionBars, EllesmereUIForeverEssentials, EllesmereUIUnitFrames, EllesmereUIQuestTracker, EllesmereUINameplates, EllesmereUIDamageMeters, PallyPower
 ## SavedVariables: EllesmereUICustomTweaksDB
 ## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
 
 Core.lua
 NameplateThreatBars.lua
 TargetTargetPowerColor.lua
+DataBarGradients.lua
 LowLevelQuestTracking.lua
 MovableTaxiMap.lua
 DamageMeterAdaptiveHeight.lua

@@ -48,6 +48,12 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 - Display selectable gold, riding, next-level, and level-milestone goals.
 - Customize the combined widget background and Loot Feed display duration.
 
+### Experience and reputation bars
+
+- Blend XP fill, completed-quest XP, and incomplete-quest XP through the colors selected in EllesmereUI.
+- Customize the reputation bar background color and opacity.
+- Blend the reputation bar's native reactive, accent, or custom fill color into its background.
+
 ### Unit frames and nameplates
 
 - Reveal the player frame for missing health or mana, eating or drinking, and channeling.
@@ -93,4 +99,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.33.0**
+Current addon version: **1.34.0**
