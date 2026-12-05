@@ -62,6 +62,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 
 ### Quest tracker and minimap
 
+- List every ordinary accepted quest in the custom tracker without consuming Blizzard's limited quest-watch slots.
 - Make native quest timer bars full width and customize their empty-background color.
 - Keep gathering and low-level quest minimap tracking enabled.
 
@@ -99,4 +100,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.34.0**
+Current addon version: **1.35.0**

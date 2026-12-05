@@ -139,6 +139,11 @@ local function RegisterOptions()
         if pageName == PAGE_QUEST and EUI.IS_FOREVER then
             _, h = W:SectionHeader(parent, "QUEST TRACKER", y); y = y - h
             _, h = W:DualRow(parent, y,
+                Toggle("questTrackerShowAllAccepted", "Show All Accepted Quests",
+                    "Lists every ordinary accepted quest in EllesmereUI's custom quest tracker without adding it to Blizzard's limited 25-quest watch list. Existing tracker filters, manual Untrack choices, sorting, grouping and super-tracking still apply."),
+                nil)
+            y = y - h
+            _, h = W:DualRow(parent, y,
                 Toggle("questTimerFullWidth", "Full-Width Quest Timer Bar",
                     "Extends the timed-quest bar to the full available quest-tracker row instead of matching the Time Remaining text width."),
                 { type = "multiSwatch", text = "Empty Timer Color",
@@ -1183,7 +1188,7 @@ local function RegisterOptions()
         description = description,
         pages = pages,
         buildPage = BuildPage,
-        searchTerms = "custom tweaks tooltip item level ilevel itemid iconid options window escape esc game menu pause button combat reopen windows movable move taxi map flight map position reset aura duration bars buffs my timed player cast pet filter spell timer status elvui sleeping bag well rested stack campfire welcoming camp benefits blizzard important sort sorting expiration name direction reverse layout visibility bar style texture match follow player frame visibility opacity fade mouseover combat health width maximum duration cutoff hide long font typography outline shadow name size color stack target of target targettarget power bar class color quest tracker timed quest time remaining full width empty background color minimap gathering tracking herbs minerals low level trivial quests player unit frame health mana eating drinking channeling nameplate threat bar aggro tank dps pallypower auto assign assignment blessing empty flight timer you route fixed marker flight point hover early exit blizzard learn actual time clear loot gold xp widget solid gradient background color hourly average played time goal goals wallet level 30 40 50 60 mount training epic 10 100 1000 experience reputation rep quest overlay completed incomplete blend data bars chat fade history duplicate replay reload numbered public channels cross window tabs collapse input border channel target whisper tell tt",
+        searchTerms = "custom tweaks tooltip item level ilevel itemid iconid options window escape esc game menu pause button combat reopen windows movable move taxi map flight map position reset aura duration bars buffs my timed player cast pet filter spell timer status elvui sleeping bag well rested stack campfire welcoming camp benefits blizzard important sort sorting expiration name direction reverse layout visibility bar style texture match follow player frame visibility opacity fade mouseover combat health width maximum duration cutoff hide long font typography outline shadow name size color stack target of target targettarget power bar class color quest tracker all accepted quests watch watched tracking 25 40 timed quest time remaining full width empty background color minimap gathering tracking herbs minerals low level trivial quests player unit frame health mana eating drinking channeling nameplate threat bar aggro tank dps pallypower auto assign assignment blessing empty flight timer you route fixed marker flight point hover early exit blizzard learn actual time clear loot gold xp widget solid gradient background color hourly average played time goal goals wallet level 30 40 50 60 mount training epic 10 100 1000 experience reputation rep quest overlay completed incomplete blend data bars chat fade history duplicate replay reload numbered public channels cross window tabs collapse input border channel target whisper tell tt",
         onReset = ResetAll,
     })
     registered = EUI._modules and EUI._modules[ADDON_NAME] ~= nil or false

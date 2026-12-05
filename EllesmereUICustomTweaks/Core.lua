@@ -40,6 +40,7 @@ local DEFAULTS = {
     repBarCustomBackground = true,
     repBarBackgroundColor = { r = 0, g = 0, b = 0, a = 1 },
     repBarFillGradient = true,
+    questTrackerShowAllAccepted = true,
     questTimerFullWidth = true,
     questTimerEmptyColor = { r = 0.15, g = 0.15, b = 0.15, a = 0.8 },
     alwaysGatheringTracking = true,
@@ -1147,6 +1148,7 @@ function ns.ApplyAll()
     RestoreTabs()
     ApplyChatChrome()
     if ns.ApplyFlightTweaks then ns.ApplyFlightTweaks() end
+    if ns.ApplyQuestTrackerAllQuests then ns.ApplyQuestTrackerAllQuests() end
     if ns.ApplyQuestTimerTweaks then ns.ApplyQuestTimerTweaks() end
     if ns.ApplyAuraDurationBars then ns.ApplyAuraDurationBars() end
     if ns.ApplyLootSessionTracker then ns.ApplyLootSessionTracker() end
