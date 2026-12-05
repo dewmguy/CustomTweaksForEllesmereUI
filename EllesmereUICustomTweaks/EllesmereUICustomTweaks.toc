@@ -4,7 +4,7 @@
 ## Group: EllesmereUI
 ## Notes: Update-safe personal tooltip, window, data-bar, nameplate, damage-meter, aura-bar, quest-tracker, minimap, unit-frame, flight-timer, and chat refinements for EllesmereUI.
 ## Author: Jeremy Tilden
-## Version: 1.35.0
+## Version: 1.35.1
 ## Dependencies: EllesmereUI, EllesmereUIChat
 ## OptionalDeps: EllesmereUIActionBars, EllesmereUIForeverEssentials, EllesmereUIUnitFrames, EllesmereUIQuestTracker, EllesmereUINameplates, EllesmereUIDamageMeters, PallyPower
 ## SavedVariables: EllesmereUICustomTweaksDB

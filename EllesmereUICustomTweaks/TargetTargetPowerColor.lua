@@ -12,6 +12,7 @@ if not EUI then return end
 
 local hooked = setmetatable({}, { __mode = "k" })
 local hookedTextures = setmetatable({}, { __mode = "k" })
+local wrappedPosts = setmetatable({}, { __mode = "k" })
 local painting
 local queued
 
@@ -34,11 +35,17 @@ local function QueueApply()
     end)
 end
 
+local function PostIsWrapped(power)
+    local state = wrappedPosts[power]
+    return state and power.PostUpdateColor == state.wrapper
+end
+
 local function HookPower(power)
     if not power then return end
     if not hooked[power] then
         hooksecurefunc(power, "SetStatusBarColor", function()
-            if not painting and ns.Get("targetTargetClassPower") == true then
+            if not painting and ns.Get("targetTargetClassPower") == true
+                and not PostIsWrapped(power) then
                 QueueApply()
             end
         end)
@@ -50,7 +57,8 @@ local function HookPower(power)
     local texture = power:GetStatusBarTexture()
     if texture and not hookedTextures[texture] and type(texture.SetGradient) == "function" then
         hooksecurefunc(texture, "SetGradient", function()
-            if not painting and ns.Get("targetTargetClassPower") == true then
+            if not painting and ns.Get("targetTargetClassPower") == true
+                and not PostIsWrapped(power) then
                 QueueApply()
             end
         end)
@@ -58,21 +66,47 @@ local function HookPower(power)
     end
 end
 
-local function PaintNative(power, settings, forceClass)
-    local painter = power and power.PostUpdateColor
-    if type(painter) ~= "function" then return end
+local function WrapPostUpdate(power)
+    if not power then return false end
+    if PostIsWrapped(power) then return true end
 
-    local originalClass = settings.powerClassColored
-    local originalPower = settings.powerPercentPowerColor
-    if forceClass then
+    local native = power.PostUpdateColor
+    if type(native) ~= "function" then return false end
+
+    local wrapper
+    wrapper = function(self, ...)
+        local uf = UnitFrames()
+        local profile = uf and uf.db and uf.db.profile
+        local settings = profile and profile.targettarget
+        if not settings or ns.Get("targetTargetClassPower") ~= true then
+            return native(self, ...)
+        end
+
+        -- The eventless target-of-target frame is repainted every 0.5 seconds.
+        -- Its power painter applies the normal power color immediately before
+        -- PostUpdateColor.  Force the native class-color branch inside that
+        -- same paint pass so the intermediate mana-blue frame is never drawn.
+        local originalClass = settings.powerClassColored
+        local originalPower = settings.powerPercentPowerColor
         settings.powerPercentPowerColor = true
         settings.powerClassColored = true
+        painting = true
+        local ok, err = pcall(native, self, ...)
+        painting = nil
+        settings.powerClassColored = originalClass
+        settings.powerPercentPowerColor = originalPower
+        if not ok then geterrorhandler()(err) end
     end
-    painting = true
+
+    wrappedPosts[power] = { native = native, wrapper = wrapper }
+    power.PostUpdateColor = wrapper
+    return true
+end
+
+local function PaintNative(power)
+    local painter = power and power.PostUpdateColor
+    if type(painter) ~= "function" then return end
     local ok, err = pcall(painter, power)
-    painting = nil
-    settings.powerClassColored = originalClass
-    settings.powerPercentPowerColor = originalPower
     if not ok then geterrorhandler()(err) end
 end
 
@@ -84,7 +118,8 @@ function ns.ApplyTargetTargetPowerColor()
     if not (settings and power) then return end
 
     HookPower(power)
-    PaintNative(power, settings, ns.Get("targetTargetClassPower") == true)
+    if not WrapPostUpdate(power) then return end
+    PaintNative(power)
 end
 
 local events = CreateFrame("Frame")

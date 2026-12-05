@@ -100,4 +100,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.35.0**
+Current addon version: **1.35.1**
