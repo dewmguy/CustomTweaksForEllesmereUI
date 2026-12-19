@@ -46,6 +46,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 - Account for spending as well as income.
 - Show hourly rates and goal predictions using a recent 30-minute weighted average or character `/played` time.
 - Display selectable gold, riding, next-level, and level-milestone goals.
+- Skip the level 40 savings target for Paladins and Warlocks, whose class quests grant a free mount and Apprentice Riding.
 - Customize the combined widget background and Loot Feed display duration.
 
 ### Experience and reputation bars
@@ -100,4 +101,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.35.1**
+Current addon version: **1.35.2**

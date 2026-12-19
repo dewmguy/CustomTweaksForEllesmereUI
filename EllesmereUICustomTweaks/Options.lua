@@ -238,7 +238,7 @@ local function RegisterOptions()
                   tooltip = "Targets the next multiple of 1,000 gold above your current wallet balance, then advances when reached." },
                 { isHeader = true, label = "Riding Goals" },
                 { key = "normalMount", label = "Normal Mount + Training",
-                  tooltip = "Targets Apprentice Riding plus a normal mount: 120g base; 114g Friendly, 108g Honored, 102g Revered, or 96g Exalted with your racial-capital faction." },
+                  tooltip = "Paladins and Warlocks get a free mount and Apprentice Riding from their level 40 class quests. Other classes pay 120g before discounts, or 114g at Friendly, 108g at Honored, 102g at Revered, and 96g at Exalted with their racial capital." },
                 { key = "epicMount", label = "Epic Mount + Training",
                   tooltip = "Targets Journeyman Riding plus an epic mount: 1,200g base; 1,140g Friendly, 1,080g Honored, 1,020g Revered, or 960g Exalted with your racial-capital faction." },
             }

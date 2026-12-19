@@ -573,8 +573,18 @@ local function HomeFactionDiscountRate()
 end
 
 local function MountCost(epic)
-    -- Each checkpoint includes training and the mount. Apply the racial
-    -- capital vendor discount to both parts of the purchase.
+    -- The level 40 class quests grant both the mount and Apprentice Riding.
+    -- A zero target stays complete even when the player spends gold.
+    if not epic then
+        local class = Plain(EUI._playerClass, "string")
+        if not class and UnitClass then
+            local _, token = UnitClass("player")
+            class = Plain(token, "string")
+        end
+        if class == "PALADIN" or class == "WARLOCK" then return 0 end
+    end
+
+    -- Apply the racial capital discount to both training and the mount.
     local base = epic and EPIC_MOUNT_BASE_COST or MOUNT_BASE_COST
     return math.floor(base * (1 - HomeFactionDiscountRate()) + 0.5)
 end
