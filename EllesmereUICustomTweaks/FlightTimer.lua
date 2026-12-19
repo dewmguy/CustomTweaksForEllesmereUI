@@ -200,9 +200,15 @@ local function NewRouteMarker(route)
     marker.icon:SetSize(POINT_SIZE, POINT_SIZE)
     marker.icon:SetPoint("CENTER")
     marker:SetScript("OnEnter", function(self)
+        self.hovered = true
         if self.flightPointName then EUI.ShowWidgetTooltip(self, self.flightPointName) end
     end)
-    marker:SetScript("OnLeave", function() EUI.HideWidgetTooltip() end)
+    local function ClearTooltip(self)
+        if self.hovered then EUI.HideWidgetTooltip() end
+        self.hovered = nil
+    end
+    marker:SetScript("OnLeave", ClearTooltip)
+    marker:SetScript("OnHide", ClearTooltip)
     route.marks[#route.marks + 1] = marker
     return marker
 end
@@ -225,6 +231,8 @@ local function LayoutFixedRoute(bar, flight)
     end
     local points = flight.info.points
     local count = points and #points or 0
+    -- Keep the booked route intact. Only the visible portion is rescaled.
+    if flight.early then count = flight.landingIndex or 0 end
     if count == 0 then
         HideFixedRoute(bar)
         return
@@ -235,7 +243,7 @@ local function LayoutFixedRoute(bar, flight)
     route:SetFrameLevel(levelOwner:GetFrameLevel() + 1)
     local width = bar:GetWidth()
     if not width or width <= 0 then width = NativeGet("width", 300) end
-    local total = flight.info.yards
+    local total = points[count].yards
     for index = 1, count do
         local point = points[index]
         local marker = route.marks[index] or NewRouteMarker(route)
@@ -255,23 +263,39 @@ local function LayoutFixedRoute(bar, flight)
     route:SetShown(bar:IsShown())
 end
 
-local function HasFutureIntermediate(flight, elapsed)
-    local info = flight and flight.info
-    local points = info and info.points
-    if not points or #points <= 2 or flight.early then return false end
+-- Remember the next stop before an early exit changes the timer's scale.
+-- The live bar accounts for learned times and changes in flight speed.
+local function NextStopIndex(bar, flight, elapsed)
+    local info = flight.info
+    local points = info.points
+    if #points <= 2 then return #points end
+    if not info.yards then return nil end
     local eta = flight.eta or flight.nativeETA
-    if not (eta and eta > 0 and info.yards and info.yards > 0) then return true end
+    local track = bar.track
+    local timer = track and track.GetTimerDuration and track:GetTimerDuration()
+    if timer and timer.GetElapsedDuration and timer.GetTotalDuration then
+        local passed, total = timer:GetElapsedDuration(), timer:GetTotalDuration()
+        if not (issecretvalue and (issecretvalue(passed) or issecretvalue(total)))
+                and type(passed) == "number" and type(total) == "number" and total > 0 then
+            elapsed, eta = passed, total
+        end
+    end
+    if not eta or eta <= 0 then return nil end
     local flown = math.max(0, math.min(1, elapsed / eta)) * info.yards
     for index = 2, #points - 1 do
-        if not points[index].yards or points[index].yards > flown then return true end
+        if points[index].yards > flown then return index end
     end
-    return false
+    return #points
 end
 
 local function UpdateEarlyExit(bar, flight, elapsed)
+    if flight and not flight.early then
+        flight.nextIndex = NextStopIndex(bar, flight, elapsed)
+    end
     local button = bar and bar.exit
     if not (button and ns.Get("smartFlightExit")) then return end
-    local show = NativeGet("earlyExit", true) and HasFutureIntermediate(flight, elapsed)
+    local show = NativeGet("earlyExit", true) and flight ~= nil and not flight.early
+        and (not flight.nextIndex or flight.nextIndex < #flight.info.points)
     button:SetEnabled(show)
     button:SetAlpha(show and 1 or 0)
     button:SetShown(show)
@@ -531,6 +555,7 @@ local function StartFlight()
         start = GetTime(),
         mult = mult,
         nativeETA = info.staticBase and info.staticBase / mult or nil,
+        nextIndex = info.yards and 2 or nil, -- Before the first display update.
         eta = learned and learned / mult or nil,
     }
     C_Timer.After(0, function()
@@ -541,10 +566,37 @@ local function StartFlight()
     end)
 end
 
+local function LandingIndex(bar, flight)
+    -- Essentials knows which stop it chose, even if its live speed estimate
+    -- disagrees with the original ETA. Names can be disabled in its settings.
+    local ends = bar and bar.ends
+    local label = ends and ends[2] and ends[2].label
+    if flight.info.yards and label and label.GetText and NativeGet("destText", "show") ~= "none" then
+        local name = label:GetText()
+        if not (issecretvalue and issecretvalue(name)) and name and name ~= "" then
+            local nextPoint = flight.info.points[flight.nextIndex]
+            if nextPoint and nextPoint.name == name then return flight.nextIndex end
+            for index = 2, #flight.info.points do
+                if flight.info.points[index].name == name then return index end
+            end
+        end
+    end
+    return flight.nextIndex
+end
+
 local function RequestEarlyLanding()
-    if not active then return end
-    active.early = true
-    RestoreNativeDisplay(active, true)
+    local flight = active
+    if not flight or flight.early then return end
+    flight.early = true
+    RestoreNativeDisplay(flight, false)
+    HideFixedRoute(FlightBar())
+    -- Either addon's taxi hook can run first. Read the destination only
+    -- after both hooks have run, and never apply it to a subsequent flight.
+    C_Timer.After(0, function()
+        if active ~= flight then return end
+        flight.landingIndex = LandingIndex(FlightBar(), flight)
+        ApplyRoutePresentation(flight, GetTime() - flight.start)
+    end)
 end
 
 local function HookFlightAPI()

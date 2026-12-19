@@ -30,6 +30,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 
 - Preserve earlier learned route samples by migrating them into EllesmereUI's native corrective flight timer.
 - Show flight-point markers at fixed positions with names available on hover.
+- When you request an early landing, move the new destination to the end of the bar and remove later stops.
 - Show the early-exit control only when another flight point will be passed.
 - Hide the redundant center marker and Blizzard flight-exit button.
 
@@ -101,4 +102,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.35.2**
+Current addon version: **1.35.3**
