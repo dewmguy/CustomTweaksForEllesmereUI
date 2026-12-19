@@ -70,7 +70,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 
 ### Damage meters and PallyPower
 
-- Give every meter type its own full visibility rules, with a combat-and-group-size gate for Threat.
+- Give every meter type its own full visibility rules, with a combat-and-group-size gate that collapses inactive Threat meters to their header.
 - Fit damage-meter height to its current result bars, including zero-row header-only windows, with minimum-row, maximum-row, and height limits.
 - Run PallyPower Auto Assign when assignment tables are empty without replacing existing manual assignments.
 
@@ -103,4 +103,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.36.0**
+Current addon version: **1.36.1**

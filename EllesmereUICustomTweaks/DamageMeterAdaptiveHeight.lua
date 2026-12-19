@@ -79,7 +79,13 @@ end
 local function CommonVisibilityPasses(dm, window)
     if not window or not window.frame or window._parked then return false end
     if dm._toggleHidden or InstanceHidden(dm, window) then return false end
-    return ThreatGatePasses(window)
+    return true
+end
+
+local function ThreatCollapsed(window)
+    return window and window.curDMType == "threat"
+        and ns.Get("damageMetersThreatCombatGroupOnly") == true
+        and not ThreatGatePasses(window)
 end
 
 local function TypeVisibility(dm, window)
@@ -107,7 +113,7 @@ local function ApplyVisibility(dm, window)
     local verdict = TypeVisibility(dm, window)
     if verdict == nil then
         -- Per-type rules are disabled. The native updater owns ordinary
-        -- visibility; this layer only enforces the optional Threat gate.
+        -- visibility; this layer only adjusts the optional Threat gate's size.
         return
     end
     if verdict == true then
@@ -183,7 +189,10 @@ local function RestoreWindow(dm, window)
 end
 
 local function CanAdapt(dm, window)
-    if ns.Get("damageMetersAdaptiveHeight") ~= true then return false end
+    -- The Threat combat/group gate collapses only the result body. It still
+    -- needs the adaptive sizing path when general adaptive height is disabled.
+    if ns.Get("damageMetersAdaptiveHeight") ~= true
+        and not ThreatCollapsed(window) then return false end
     if EUI._unlockActive or dm._optionsOpen or dm._dmPreview then return false end
     if window._parked or window.resizing or window.sourceOpen then return false end
     -- The viewport is hidden by the native home page.  Its own scrollable cards
@@ -197,9 +206,12 @@ local function AdaptiveHeight(dm, window)
     local cfg = dm.EDM and dm.EDM.DB and dm.EDM.DB()
     if not cfg then return end
 
-    local count = math.max(0, math.floor(tonumber(window.visibleCount) or 0))
+    local collapsed = ThreatCollapsed(window)
+    local count = collapsed and 0
+        or math.max(0, math.floor(tonumber(window.visibleCount) or 0))
     local maxRows = math.max(1, math.floor(tonumber(ns.Get("damageMetersMaxRows")) or 8))
-    local minRows = math.max(0, math.floor(tonumber(ns.Get("damageMetersMinRows")) or 0))
+    local minRows = collapsed and 0
+        or math.max(0, math.floor(tonumber(ns.Get("damageMetersMinRows")) or 0))
     minRows = math.min(minRows, maxRows)
     local rows = math.min(math.max(count, minRows), maxRows)
 

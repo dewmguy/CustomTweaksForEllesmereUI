@@ -947,7 +947,7 @@ local function RegisterOptions()
                 EUI:RefreshPage()
             end
             local threatToggle = Toggle("damageMetersThreatCombatGroupOnly", "Threat: Combat Groups Only",
-                "Shows Threat only while you are in combat and your current group contains at least the configured number of players.")
+                "Keeps Threat collapsed to its header until you are in combat and your current group contains at least the configured number of players.")
             threatToggle.setValue = function(value)
                 ns.Set("damageMetersThreatCombatGroupOnly", value)
                 VisibilityChanged()
