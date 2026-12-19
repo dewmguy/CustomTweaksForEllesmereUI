@@ -915,14 +915,99 @@ local function RegisterOptions()
             _, h = W:SectionHeader(parent, "ADAPTIVE HEIGHT", y); y = y - h
             _, h = W:DualRow(parent, y,
                 adaptiveToggle,
-                Slider("damageMetersMaxRows", "Maximum Visible Bars", 1, 40, 1,
-                    "Limits how many bars determine the window height. Additional results remain available by scrolling.", meterOff))
+                Slider("damageMetersMinRows", "Minimum Bar Space", 0, 40, 1,
+                    "Keeps room for at least this many bars. Set to 0 to collapse an empty meter to its header.", meterOff))
             y = y - h
             _, h = W:DualRow(parent, y,
-                heightLimitToggle,
-                Slider("damageMetersMaxHeight", "Maximum Height", 50, 600, 5,
-                    "Maximum live meter height in UI pixels. The native minimum height still applies.", heightLimitOff))
+                Slider("damageMetersMaxRows", "Maximum Visible Bars", 1, 40, 1,
+                    "Limits how many bars determine the window height. Additional results remain available by scrolling.", meterOff),
+                heightLimitToggle)
             y = y - h
+            _, h = W:DualRow(parent, y,
+                Slider("damageMetersMaxHeight", "Maximum Height", 50, 600, 5,
+                    "Maximum live meter height in UI pixels. The header itself is never clipped.", heightLimitOff),
+                nil)
+            y = y - h
+
+            local perTypeOff = function()
+                return ns.Get("damageMetersPerTypeVisibility") ~= true
+            end
+            local threatGateOff = function()
+                return ns.Get("damageMetersThreatCombatGroupOnly") ~= true
+            end
+            local function VisibilityChanged()
+                if EUI.RequestVisibilityUpdate then EUI.RequestVisibilityUpdate() end
+                if ns.ApplyDamageMeterAdaptiveHeight then ns.ApplyDamageMeterAdaptiveHeight() end
+            end
+            local perTypeToggle = Toggle("damageMetersPerTypeVisibility", "Use Per-Type Visibility",
+                "Replaces the single native Damage Meters visibility rule with separate rules for each active meter type. Native per-window instance exclusions and the hide/show hotkey still apply.")
+            perTypeToggle.setValue = function(value)
+                ns.Set("damageMetersPerTypeVisibility", value)
+                VisibilityChanged()
+                EUI:RefreshPage()
+            end
+            local threatToggle = Toggle("damageMetersThreatCombatGroupOnly", "Threat: Combat Groups Only",
+                "Shows Threat only while you are in combat and your current group contains at least the configured number of players.")
+            threatToggle.setValue = function(value)
+                ns.Set("damageMetersThreatCombatGroupOnly", value)
+                VisibilityChanged()
+                EUI:RefreshPage()
+            end
+
+            _, h = W:SectionHeader(parent, "PER-TYPE VISIBILITY", y); y = y - h
+            _, h = W:DualRow(parent, y, perTypeToggle, threatToggle)
+            y = y - h
+            _, h = W:DualRow(parent, y,
+                Slider("damageMetersThreatMinGroupSize", "Threat Minimum Group Size", 2, 40, 1,
+                    "Minimum total players in your party or raid, including you, before a Threat window may appear.", threatGateOff),
+                nil)
+            y = y - h
+
+            local dm = EUI._ModuleNS and EUI._ModuleNS["EllesmereUIDamageMeters"]
+            local names = dm and dm._DM_TYPE_NAMES
+            if type(names) == "table" and type(ns.GetDamageMeterTypeVisibility) == "function"
+                and type(EUI.BuildVisibilityRow) == "function" then
+                local enum = Enum and Enum.DamageMeterType
+                local typeOrder = {}
+                local function AddType(id)
+                    if id ~= nil and names[id] then
+                        typeOrder[#typeOrder + 1] = { id = id, name = names[id] }
+                    end
+                end
+                if enum then
+                    AddType(enum.DamageDone)
+                    AddType(enum.HealingDone)
+                    AddType(enum.DamageTaken)
+                    AddType(enum.AvoidableDamageTaken)
+                    AddType(enum.EnemyDamageTaken)
+                    AddType(enum.Interrupts)
+                    AddType(enum.Dispels)
+                    AddType(enum.Deaths)
+                end
+                AddType("threat")
+
+                local function VisCfg(def)
+                    return {
+                        getStore = function()
+                            return ns.GetDamageMeterTypeVisibility(def.id)
+                        end,
+                        legacyKey = "visibility",
+                        label = def.name,
+                        tooltip = "Visibility rules used whenever a window is displaying " .. def.name .. ".",
+                        disabledFn = perTypeOff,
+                        caps = { partyIncludesRaid = false, luaDragonriding = true },
+                        onChanged = VisibilityChanged,
+                        onOptionChanged = VisibilityChanged,
+                    }
+                end
+
+                for i = 1, #typeOrder, 2 do
+                    local left = VisCfg(typeOrder[i])
+                    if typeOrder[i + 1] then left.rightVis = VisCfg(typeOrder[i + 1]) end
+                    _, h = EUI.BuildVisibilityRow(W, parent, y, left)
+                    y = y - h
+                end
+            end
         end
 
         if pageName == PAGE_NAMEPLATES then
@@ -1188,7 +1273,7 @@ local function RegisterOptions()
         description = description,
         pages = pages,
         buildPage = BuildPage,
-        searchTerms = "custom tweaks tooltip item level ilevel itemid iconid options window escape esc game menu pause button combat reopen windows movable move taxi map flight map position reset aura duration bars buffs my timed player cast pet filter spell timer status elvui sleeping bag well rested stack campfire welcoming camp benefits blizzard important sort sorting expiration name direction reverse layout visibility bar style texture match follow player frame visibility opacity fade mouseover combat health width maximum duration cutoff hide long font typography outline shadow name size color stack target of target targettarget power bar class color quest tracker all accepted quests watch watched tracking 25 40 timed quest time remaining full width empty background color minimap gathering tracking herbs minerals low level trivial quests player unit frame health mana eating drinking channeling nameplate threat bar aggro tank dps pallypower auto assign assignment blessing empty flight timer you route fixed marker flight point hover early exit blizzard learn actual time clear loot gold xp widget solid gradient background color hourly average played time goal goals wallet level 30 40 50 60 mount training epic 10 100 1000 experience reputation rep quest overlay completed incomplete blend data bars chat fade history duplicate replay reload numbered public channels cross window tabs collapse input border channel target whisper tell tt",
+        searchTerms = "custom tweaks tooltip item level ilevel itemid iconid options window escape esc game menu pause button combat reopen windows movable move taxi map flight map position reset aura duration bars buffs my timed player cast pet filter spell timer status elvui sleeping bag well rested stack campfire welcoming camp benefits blizzard important sort sorting expiration name direction reverse layout visibility bar style texture match follow player frame visibility opacity fade mouseover combat health width maximum duration cutoff hide long font typography outline shadow name size color stack target of target targettarget power bar class color quest tracker all accepted quests watch watched tracking 25 40 timed quest time remaining full width empty background color minimap gathering tracking herbs minerals low level trivial quests player unit frame health mana eating drinking channeling damage meters per type visibility adaptive height minimum bars maximum bars zero header threat group size nameplate threat bar aggro tank dps pallypower auto assign assignment blessing empty flight timer you route fixed marker flight point hover early exit blizzard learn actual time clear loot gold xp widget solid gradient background color hourly average played time goal goals wallet level 30 40 50 60 mount training epic 10 100 1000 experience reputation rep quest overlay completed incomplete blend data bars chat fade history duplicate replay reload numbered public channels cross window tabs collapse input border channel target whisper tell tt",
         onReset = ResetAll,
     })
     registered = EUI._modules and EUI._modules[ADDON_NAME] ~= nil or false

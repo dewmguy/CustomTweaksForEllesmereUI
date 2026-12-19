@@ -88,9 +88,14 @@ local DEFAULTS = {
     restoreOptionsAfterCombat = true,
     showGameMenuButtonInCombat = true,
     damageMetersAdaptiveHeight = true,
+    damageMetersMinRows = 0,
     damageMetersMaxRows = 8,
     damageMetersUseMaxHeight = false,
     damageMetersMaxHeight = 250,
+    damageMetersPerTypeVisibility = true,
+    damageMetersTypeVisibility = {},
+    damageMetersThreatCombatGroupOnly = false,
+    damageMetersThreatMinGroupSize = 2,
     nameplateThreatBars = false,
     nameplateThreatBarHeight = 3,
     nameplateThreatBarColorMode = "threat",
@@ -113,6 +118,15 @@ function ns.Get(key)
     local value = DB()[key]
     if value == nil then return DEFAULTS[key] end
     return value
+end
+
+-- Returns a persistent mutable table for table-valued settings without
+-- triggering ApplyAll merely because a sub-setting is being initialized.
+function ns.GetMutableTable(key)
+    if type(DEFAULTS[key]) ~= "table" then return nil end
+    local db = DB()
+    if type(db[key]) ~= "table" then db[key] = {} end
+    return db[key]
 end
 
 local function IsSecret(value)

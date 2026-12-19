@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- Adaptive EllesmereUI Damage Meters height.
+-- Adaptive EllesmereUI Damage Meters height and per-type visibility.
 --
 -- The native meter owns its data, rows, scrolling, position, and saved manual
 -- dimensions.  This layer only changes the live frame height while the normal
@@ -10,9 +10,12 @@ local _, ns = ...
 local EUI = _G.EllesmereUI
 if not EUI then return end
 
-local MIN_HEIGHT_FALLBACK = 50
 local DEFAULT_SAVED_HEIGHT = 150
 local states = setmetatable({}, { __mode = "k" })
+local visibilityHooked = setmetatable({}, { __mode = "k" })
+local reapplyHooked = setmetatable({}, { __mode = "k" })
+local mouseoverOwned = setmetatable({}, { __mode = "k" })
+local mouseoverType = setmetatable({}, { __mode = "k" })
 local ticker
 
 local function DamageMeters()
@@ -24,6 +27,143 @@ local function SavedHeight(dm, window)
     local windows = cfg and cfg.windows
     local wdb = windows and windows[window.idx]
     return tonumber(wdb and wdb.height) or DEFAULT_SAVED_HEIGHT
+end
+
+local function NativeConfig(dm)
+    return dm and dm.EDM and dm.EDM.DB and dm.EDM.DB()
+end
+
+local function WindowConfig(dm, window)
+    local cfg = NativeConfig(dm)
+    return cfg and cfg.windows and cfg.windows[window.idx]
+end
+
+local function TypeKey(dmType)
+    return type(dmType) .. ":" .. tostring(dmType)
+end
+
+function ns.GetDamageMeterTypeVisibility(dmType)
+    local stores = ns.GetMutableTable("damageMetersTypeVisibility")
+    if not stores then return nil end
+    local key = TypeKey(dmType)
+    if type(stores[key]) ~= "table" then
+        stores[key] = { visibility = "always" }
+    end
+    return stores[key]
+end
+
+local function InstanceHidden(dm, window)
+    local wdb = WindowConfig(dm, window)
+    if not wdb then return false end
+    local _, instanceType = IsInInstance()
+    if wdb.hideInDungeon and instanceType == "party" then return true end
+    if wdb.hideInRaid and instanceType == "raid" then return true end
+    if wdb.hideInDelve and EUI.IsInDelve and EUI.IsInDelve() then return true end
+    if wdb.hideInPvP and (instanceType == "pvp" or instanceType == "arena") then return true end
+    if wdb.hideOutOfInstance and (instanceType == "none" or instanceType == nil) then return true end
+    return false
+end
+
+local function ThreatGatePasses(window)
+    if window.curDMType ~= "threat"
+        or ns.Get("damageMetersThreatCombatGroupOnly") ~= true then
+        return true
+    end
+    if not (EUI.IsInCombat and EUI.IsInCombat()) then return false end
+    if not IsInGroup() then return false end
+    local minimum = math.max(2,
+        math.floor(tonumber(ns.Get("damageMetersThreatMinGroupSize")) or 2))
+    return GetNumGroupMembers() >= minimum
+end
+
+local function CommonVisibilityPasses(dm, window)
+    if not window or not window.frame or window._parked then return false end
+    if dm._toggleHidden or InstanceHidden(dm, window) then return false end
+    return ThreatGatePasses(window)
+end
+
+local function TypeVisibility(dm, window)
+    if ns.Get("damageMetersPerTypeVisibility") ~= true then return nil end
+    local store = ns.GetDamageMeterTypeVisibility(window.curDMType)
+    if not store or type(EUI.EvalVisibility) ~= "function" then return true end
+    return EUI.EvalVisibility(store)
+end
+
+local function ApplyVisibility(dm, window)
+    local frame = window and window.frame
+    if not frame or window._parked then return end
+    if EUI._unlockActive or dm._optionsOpen or dm._dmPreview then
+        frame:SetAlpha(1)
+        frame:EnableMouse(true)
+        frame:Show()
+        return
+    end
+
+    if not CommonVisibilityPasses(dm, window) then
+        frame:Hide()
+        return
+    end
+
+    local verdict = TypeVisibility(dm, window)
+    if verdict == nil then
+        -- Per-type rules are disabled. The native updater owns ordinary
+        -- visibility; this layer only enforces the optional Threat gate.
+        return
+    end
+    if verdict == true then
+        frame:SetAlpha(1)
+        frame:EnableMouse(true)
+        frame:Show()
+    elseif verdict == false then
+        frame:Hide()
+    end
+    -- The shared visibility scanner exclusively owns the shown state for a
+    -- "mouseover" verdict. Touching it here would immediately undo a reveal.
+end
+
+local function WantsMouseover(dm, window)
+    if EUI._unlockActive or dm._optionsOpen or dm._dmPreview then return false end
+    if not CommonVisibilityPasses(dm, window) then return false end
+    if ns.Get("damageMetersPerTypeVisibility") == true then
+        return TypeVisibility(dm, window) == "mouseover"
+    end
+    local cfg = NativeConfig(dm)
+    return cfg and EUI.VisWantsMouseover
+        and EUI.VisWantsMouseover(cfg, "visibility") or false
+end
+
+local function OwnMouseover(dm, window)
+    local frame = window and window.frame
+    if not frame or not EUI.RegisterMouseoverTarget
+        or not EUI.UnregisterMouseoverTarget then return end
+    EUI.UnregisterMouseoverTarget(frame)
+    EUI.RegisterMouseoverTarget(frame, function()
+        return WantsMouseover(dm, window)
+    end)
+    mouseoverOwned[window] = true
+    mouseoverType[window] = window.curDMType
+end
+
+local function InstallVisibility(dm, window)
+    if not window or not window.frame then return end
+    if not visibilityHooked[window] and type(window.UpdateVisibility) == "function" then
+        hooksecurefunc(window, "UpdateVisibility", function()
+            ApplyVisibility(dm, window)
+        end)
+        visibilityHooked[window] = true
+    end
+    if not reapplyHooked[window] and type(window.Reapply) == "function" then
+        hooksecurefunc(window, "Reapply", function()
+            C_Timer.After(0, function()
+                OwnMouseover(dm, window)
+                ApplyVisibility(dm, window)
+            end)
+        end)
+        reapplyHooked[window] = true
+    end
+    if not mouseoverOwned[window] or mouseoverType[window] ~= window.curDMType then
+        OwnMouseover(dm, window)
+    end
 end
 
 local function SetHeight(frame, height)
@@ -59,7 +199,9 @@ local function AdaptiveHeight(dm, window)
 
     local count = math.max(0, math.floor(tonumber(window.visibleCount) or 0))
     local maxRows = math.max(1, math.floor(tonumber(ns.Get("damageMetersMaxRows")) or 8))
-    local rows = math.min(count, maxRows)
+    local minRows = math.max(0, math.floor(tonumber(ns.Get("damageMetersMinRows")) or 0))
+    minRows = math.min(minRows, maxRows)
+    local rows = math.min(math.max(count, minRows), maxRows)
 
     local stride = (cfg.barHeight or 18) + (cfg.barSpacing or 2)
     -- The native content height is exactly visibleCount * its pixel-snapped
@@ -72,11 +214,11 @@ local function AdaptiveHeight(dm, window)
 
     local headerHeight = window.header and window.header:GetHeight() or cfg.hdrHeight or 22
     local inset = type(dm.DMClassicInset) == "function" and dm.DMClassicInset() or 0
-    local minHeight = MIN_HEIGHT_FALLBACK
-    local target = math.max(minHeight, headerHeight + (2 * inset) + (rows * stride))
+    local headerOnly = headerHeight + (2 * inset)
+    local target = headerOnly + (rows * stride)
 
     if ns.Get("damageMetersUseMaxHeight") == true then
-        local cap = math.max(minHeight, tonumber(ns.Get("damageMetersMaxHeight")) or 250)
+        local cap = math.max(headerOnly, tonumber(ns.Get("damageMetersMaxHeight")) or 250)
         target = math.min(target, cap)
     end
 
@@ -95,6 +237,8 @@ local function UpdateAll()
 
     for _, window in ipairs(dm._windows) do
         if window and window.frame then
+            InstallVisibility(dm, window)
+            ApplyVisibility(dm, window)
             if CanAdapt(dm, window) then
                 AdaptiveHeight(dm, window)
             else
