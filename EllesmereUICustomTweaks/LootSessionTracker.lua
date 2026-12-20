@@ -378,6 +378,13 @@ local function TrackerEnabled()
     return ns.Get("durableLootSession") == true and NativeTrackerEnabled()
 end
 
+local function SummaryExtraHeight(loot)
+    if not loot then return 0 end
+    local fontSize = tonumber(loot.Get("textSize")) or 11
+    local etaFontSize = math.max(8, fontSize - 2)
+    return etaFontSize + 4
+end
+
 local function SetBaselines()
     lastMoney = Plain(GetMoney and GetMoney(), "number")
     lastXP = Plain(UnitXP and UnitXP("player"), "number")
@@ -675,10 +682,59 @@ local function SoonestXPGoal(currentLevel, currentXP, maximumXP, perSecond)
     return selected and EUI.L("Selected goals complete") or EUI.L("No goal selected")
 end
 
+local function InstallUnlockFootprint(element)
+    if not element or element._customTweaksLootFootprint then return end
+    element._customTweaksLootFootprint = true
+
+    local nativeBottomExtra = element.getBottomExtra
+    local nativeInsets = element.getInsets
+
+    -- The native unlock box includes the ordinary pinned-summary row, but our
+    -- third goal/ETA line extends beyond that row. Report the extension through
+    -- EllesmereUI's published below-frame geometry when the feed grows up.
+    element.getBottomExtra = function(key)
+        local extra = nativeBottomExtra and tonumber(nativeBottomExtra(key)) or 0
+        local loot = NativeLoot()
+        if TrackerEnabled() and loot and loot.Get("grow") == "UP" then
+            extra = extra + SummaryExtraHeight(loot)
+        end
+        return extra
+    end
+
+    -- A downward-growing feed puts the same extension above its native frame.
+    -- A negative top inset expands the mover upward while preserving the live
+    -- anchor's position, which is the companion to getBottomExtra above.
+    element.getInsets = function(key)
+        local left, right, top, bottom
+        if nativeInsets then left, right, top, bottom = nativeInsets(key) end
+        left, right = tonumber(left) or 0, tonumber(right) or 0
+        top, bottom = tonumber(top) or 0, tonumber(bottom) or 0
+        local loot = NativeLoot()
+        if TrackerEnabled() and loot and loot.Get("grow") ~= "UP" then
+            top = top - SummaryExtraHeight(loot)
+        end
+        return left, right, top, bottom
+    end
+end
+
+local footprintSignature
+local function RefreshUnlockFootprint(loot)
+    local active = TrackerEnabled()
+    local grow = loot and loot.Get("grow") or "UP"
+    local extra = active and SummaryExtraHeight(loot) or 0
+    local signature = tostring(active) .. ":" .. tostring(grow) .. ":" .. tostring(extra)
+    if signature == footprintSignature then return end
+    footprintSignature = signature
+    if EUI._unlockActive and type(EUI.NotifyElementResized) == "function" then
+        EUI.NotifyElementResized("EUI_LootFeed")
+    end
+end
+
 local function FindAnchor()
     local elements = EUI._unlockRegisteredElements
     local element = elements and elements.EUI_LootFeed
     if element and type(element.getFrame) == "function" then
+        InstallUnlockFootprint(element)
         local ok, frame = pcall(element.getFrame)
         if ok and frame then anchor = frame end
     end
@@ -801,7 +857,7 @@ local function ApplySummaryStyle(row, parent, loot)
     local height = loot.Get("rowHeight")
     local fontSize = loot.Get("textSize")
     local etaFontSize = math.max(8, fontSize - 2)
-    local extraHeight = etaFontSize + 4
+    local extraHeight = SummaryExtraHeight(loot)
     local summaryHeight = height + extraHeight
     local style = loot.Get("style")
     if style == "TRAY" then style = "BAR" end
@@ -908,6 +964,8 @@ local function PaintSummary()
     local parent = FindAnchor()
     if not parent then return end
     local native = FindNativeSummary(parent)
+    local loot = NativeLoot()
+    RefreshUnlockFootprint(loot)
 
     if not TrackerEnabled() then
         if summary then summary:Hide() end
@@ -916,7 +974,6 @@ local function PaintSummary()
     end
 
     if native then native:Hide() end
-    local loot = NativeLoot()
     if not loot then return end
     local row = EnsureSummary(parent)
     ApplySummaryStyle(row, parent, loot)
