@@ -66,6 +66,9 @@ local hooksInstalled = false
 local updateTicker
 local heightTicker
 local heightAdjustmentGeneration = 0
+local desiredFeedEdge
+local desiredFeedGrow
+local CaptureDesiredFeedEdge
 local backgroundTextures
 local playedTotal
 local playedSnapshotAt
@@ -690,6 +693,7 @@ local function InstallUnlockFootprint(element)
 
     local nativeBottomExtra = element.getBottomExtra
     local nativeInsets = element.getInsets
+    local nativeSavePosition = element.savePosition
     -- The native unlock box includes the ordinary pinned-summary row, but our
     -- third goal/ETA line extends beyond that row. Report the extension through
     -- EllesmereUI's published below-frame geometry when the feed grows up.
@@ -715,6 +719,20 @@ local function InstallUnlockFootprint(element)
             top = top - SummaryExtraHeight(loot)
         end
         return left, right, top, bottom
+    end
+
+    -- Save & Exit is the authoritative moment for the user's chosen visual
+    -- edge. The live frame later changes height, so remember the full mover's
+    -- edge before adaptive sizing can make the frame's stored centre misleading.
+    if nativeSavePosition then
+        element.savePosition = function(...)
+            nativeSavePosition(...)
+            local loot = NativeLoot()
+            local ok, frame = pcall(element.getFrame)
+            if ok and frame and loot and CaptureDesiredFeedEdge then
+                CaptureDesiredFeedEdge(frame, loot)
+            end
+        end
     end
 end
 
@@ -1053,11 +1071,31 @@ local function FeedHeightForRows(loot, count)
 end
 
 local function VisualFeedEdge(parent, grow)
-    local visual = summary and summary:IsShown() and summary or parent
+    -- The mover hides the live artwork behind its overlay, but the summary's
+    -- geometry still defines the edge the user placed. Do not require IsShown.
+    local visual = TrackerEnabled() and summary and summary:GetParent() == parent
+        and summary or parent
     if grow == "UP" then
         return Plain(visual:GetBottom(), "number")
     end
     return Plain(visual:GetTop(), "number")
+end
+
+local function ClampVisualFeedEdge(edge, grow)
+    if not edge then return nil end
+    if grow == "UP" then
+        local screenBottom = Plain(UIParent:GetBottom(), "number") or 0
+        return math.max(edge, screenBottom)
+    end
+    local screenTop = Plain(UIParent:GetTop(), "number")
+    return screenTop and math.min(edge, screenTop) or edge
+end
+
+CaptureDesiredFeedEdge = function(parent, loot)
+    if not (parent and loot) then return end
+    local grow = loot.Get("grow") or "UP"
+    desiredFeedGrow = grow
+    desiredFeedEdge = ClampVisualFeedEdge(VisualFeedEdge(parent, grow), grow)
 end
 
 local function OffsetFeedY(parent, delta)
@@ -1076,23 +1114,6 @@ local function AlignVisualFeedEdge(parent, grow, edge)
     if edge and current then OffsetFeedY(parent, edge - current) end
 end
 
-local function KeepSummaryOnScreen(parent, grow)
-    if EUI._unlockActive or not (summary and summary:IsShown()) then return end
-    if grow == "UP" then
-        local bottom = Plain(summary:GetBottom(), "number")
-        local screenBottom = Plain(UIParent:GetBottom(), "number") or 0
-        if bottom and bottom < screenBottom then
-            OffsetFeedY(parent, screenBottom - bottom)
-        end
-    else
-        local top = Plain(summary:GetTop(), "number")
-        local screenTop = Plain(UIParent:GetTop(), "number")
-        if top and screenTop and top > screenTop then
-            OffsetFeedY(parent, screenTop - top)
-        end
-    end
-end
-
 local function ApplyAdaptiveFeedHeight()
     local loot = NativeLoot()
     local parent = FindAnchor()
@@ -1101,8 +1122,9 @@ local function ApplyAdaptiveFeedHeight()
     -- Unlock Mode deliberately keeps the configured maximum footprint. That
     -- makes placement honest about how far a full feed can grow and preserves
     -- EllesmereUI's native centre-based position saving across reloads.
-    local adaptive = ns.Get("lootFeedAdaptiveHeight") == true
-        and not EUI._unlockActive
+    local unlockActive = EUI._unlockActive == true
+    local adaptiveEnabled = ns.Get("lootFeedAdaptiveHeight") == true
+    local adaptive = adaptiveEnabled and not unlockActive
     local count
     if adaptive then
         count = VisibleLootRows(parent)
@@ -1112,30 +1134,39 @@ local function ApplyAdaptiveFeedHeight()
     local target = FeedHeightForRows(loot, count)
     local current = parent:GetHeight() or 0
     local grow = loot.Get("grow") or "UP"
+    if desiredFeedGrow ~= grow then
+        desiredFeedGrow = grow
+        desiredFeedEdge = nil
+    end
+
+    local currentEdge = VisualFeedEdge(parent, grow)
+    local fixedEdge = ClampVisualFeedEdge(desiredFeedEdge or currentEdge, grow)
     if math.abs(current - target) > 0.1 then
-        local oldEdge = VisualFeedEdge(parent, grow)
         heightAdjustmentGeneration = heightAdjustmentGeneration + 1
         local generation = heightAdjustmentGeneration
         parent:SetHeight(target)
-        AlignVisualFeedEdge(parent, grow, oldEdge)
-        KeepSummaryOnScreen(parent, grow)
+        AlignVisualFeedEdge(parent, grow, fixedEdge)
 
-        -- EllesmereUI's shared resize observer can reapply the stored CENTER a
-        -- fraction of a second after SetHeight. Restore the visual edge after
-        -- that trailing pass so the summary cannot be nudged off screen again.
+        -- EllesmereUI can reapply its saved centre shortly after a resize. Run
+        -- one prompt correction; the ticker below remains the final authority.
         C_Timer.After(0.1, function()
             if generation ~= heightAdjustmentGeneration then return end
-            local stillAdaptive = ns.Get("lootFeedAdaptiveHeight") == true
-                and not EUI._unlockActive
-            if stillAdaptive ~= adaptive then return end
-            local liveParent = FindAnchor()
-            if liveParent == parent and math.abs((parent:GetHeight() or 0) - target) <= 0.1 then
-                AlignVisualFeedEdge(parent, grow, oldEdge)
-                KeepSummaryOnScreen(parent, grow)
-            end
+            ApplyAdaptiveFeedHeight()
         end)
-    else
-        KeepSummaryOnScreen(parent, grow)
+    end
+
+    if unlockActive then
+        -- Follow the mover continuously, and also capture the exact final spot
+        -- through the savePosition wrapper above.
+        CaptureDesiredFeedEdge(parent, loot)
+    elseif adaptive then
+        -- Enforce the saved visual edge even when only EllesmereUI's position
+        -- changed and the frame height itself did not. This prevents the summary
+        -- from jumping back toward the centre of a full Max Rows footprint.
+        desiredFeedEdge = fixedEdge
+        AlignVisualFeedEdge(parent, grow, desiredFeedEdge)
+    elseif not adaptiveEnabled then
+        desiredFeedEdge = nil
     end
 end
 
