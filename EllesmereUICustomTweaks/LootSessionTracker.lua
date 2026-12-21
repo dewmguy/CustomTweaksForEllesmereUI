@@ -1165,6 +1165,9 @@ local function RefreshQuestTrackerForCap()
     -- move the Loot Feed to the tracker's new bottom without an intermediate
     -- absolute-position correction.
     C_Timer.After(0, function()
+        if type(EUI.ReapplyOwnAnchor) == "function" then
+            EUI.ReapplyOwnAnchor("EUI_LootFeed")
+        end
         if type(EUI.PropagateAnchorChain) == "function" then
             EUI.PropagateAnchorChain("EQT_Tracker", "height")
         end
@@ -1242,6 +1245,7 @@ local function ApplyAdaptiveFeedHeight()
     local current = parent:GetHeight() or 0
     local grow = loot.Get("grow") or "UP"
     local anchored = LootFeedIsAnchored()
+    local questChain = anchored and adaptive and LootFeedFollowsQuestTracker()
     if desiredFeedGrow ~= grow then
         desiredFeedGrow = grow
         desiredFeedEdge = nil
@@ -1253,7 +1257,14 @@ local function ApplyAdaptiveFeedHeight()
         heightAdjustmentGeneration = heightAdjustmentGeneration + 1
         local generation = heightAdjustmentGeneration
         parent:SetHeight(target)
-        if anchored then
+        if questChain then
+            -- Hold the widget edge in place for the single deferred frame in
+            -- which the Quest Tracker adopts its new viewport cap. The final
+            -- callback above then restores the real anchor relationship at the
+            -- same visual edge, so neither insertion nor removal can blink the
+            -- summary off screen between the two layout generations.
+            AlignVisualFeedEdge(parent, grow, fixedEdge)
+        elseif anchored then
             if not unlockActive and type(EUI.ReapplyOwnAnchor) == "function" then
                 EUI.ReapplyOwnAnchor("EUI_LootFeed")
             end
