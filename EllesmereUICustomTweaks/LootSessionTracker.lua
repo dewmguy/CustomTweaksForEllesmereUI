@@ -65,6 +65,7 @@ local lastCommit = 0
 local hooksInstalled = false
 local updateTicker
 local heightTicker
+local heightAdjustmentGeneration = 0
 local backgroundTextures
 local playedTotal
 local playedSnapshotAt
@@ -1051,6 +1052,47 @@ local function FeedHeightForRows(loot, count)
     return pinnedSpace + count * (rowHeight + gap) - gap
 end
 
+local function VisualFeedEdge(parent, grow)
+    local visual = summary and summary:IsShown() and summary or parent
+    if grow == "UP" then
+        return Plain(visual:GetBottom(), "number")
+    end
+    return Plain(visual:GetTop(), "number")
+end
+
+local function OffsetFeedY(parent, delta)
+    if not delta or math.abs(delta) <= 0.01 then return end
+    local point, relative, relativePoint, x, y = parent:GetPoint(1)
+    local secret = _G.issecretvalue and (issecretvalue(delta)
+        or issecretvalue(x) or issecretvalue(y))
+    if not point or secret then return end
+    parent:ClearAllPoints()
+    parent:SetPoint(point, relative or UIParent, relativePoint or point,
+        x or 0, (y or 0) + delta)
+end
+
+local function AlignVisualFeedEdge(parent, grow, edge)
+    local current = VisualFeedEdge(parent, grow)
+    if edge and current then OffsetFeedY(parent, edge - current) end
+end
+
+local function KeepSummaryOnScreen(parent, grow)
+    if EUI._unlockActive or not (summary and summary:IsShown()) then return end
+    if grow == "UP" then
+        local bottom = Plain(summary:GetBottom(), "number")
+        local screenBottom = Plain(UIParent:GetBottom(), "number") or 0
+        if bottom and bottom < screenBottom then
+            OffsetFeedY(parent, screenBottom - bottom)
+        end
+    else
+        local top = Plain(summary:GetTop(), "number")
+        local screenTop = Plain(UIParent:GetTop(), "number")
+        if top and screenTop and top > screenTop then
+            OffsetFeedY(parent, screenTop - top)
+        end
+    end
+end
+
 local function ApplyAdaptiveFeedHeight()
     local loot = NativeLoot()
     local parent = FindAnchor()
@@ -1069,22 +1111,31 @@ local function ApplyAdaptiveFeedHeight()
     end
     local target = FeedHeightForRows(loot, count)
     local current = parent:GetHeight() or 0
+    local grow = loot.Get("grow") or "UP"
     if math.abs(current - target) > 0.1 then
-        local grow = loot.Get("grow") or "UP"
-        local oldEdge = grow == "UP" and parent:GetBottom() or parent:GetTop()
+        local oldEdge = VisualFeedEdge(parent, grow)
+        heightAdjustmentGeneration = heightAdjustmentGeneration + 1
+        local generation = heightAdjustmentGeneration
         parent:SetHeight(target)
-        if oldEdge then
-            local newEdge = grow == "UP" and parent:GetBottom() or parent:GetTop()
-            local delta = newEdge and (oldEdge - newEdge)
-            local point, relative, relativePoint, x, y = parent:GetPoint(1)
-            local secret = _G.issecretvalue and (issecretvalue(delta)
-                or issecretvalue(x) or issecretvalue(y))
-            if delta and math.abs(delta) > 0.01 and point and not secret then
-                parent:ClearAllPoints()
-                parent:SetPoint(point, relative or UIParent, relativePoint or point,
-                    x or 0, (y or 0) + delta)
+        AlignVisualFeedEdge(parent, grow, oldEdge)
+        KeepSummaryOnScreen(parent, grow)
+
+        -- EllesmereUI's shared resize observer can reapply the stored CENTER a
+        -- fraction of a second after SetHeight. Restore the visual edge after
+        -- that trailing pass so the summary cannot be nudged off screen again.
+        C_Timer.After(0.1, function()
+            if generation ~= heightAdjustmentGeneration then return end
+            local stillAdaptive = ns.Get("lootFeedAdaptiveHeight") == true
+                and not EUI._unlockActive
+            if stillAdaptive ~= adaptive then return end
+            local liveParent = FindAnchor()
+            if liveParent == parent and math.abs((parent:GetHeight() or 0) - target) <= 0.1 then
+                AlignVisualFeedEdge(parent, grow, oldEdge)
+                KeepSummaryOnScreen(parent, grow)
             end
-        end
+        end)
+    else
+        KeepSummaryOnScreen(parent, grow)
     end
 end
 

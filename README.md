@@ -51,6 +51,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 - Customize the combined widget background and Loot Feed display duration.
 - Include the complete Gold/XP widget in the Loot Feed's Unlock Mode footprint so bottom-edge placement does not clip its goal row.
 - Optionally fit the live Loot Feed height to its visible entries, down to a zero-entry summary-only footprint, while retaining Max Rows as its cap.
+- Preserve the Gold/XP widget's full visual edge during adaptive resizing and keep its three rows on screen at bottom-edge placements.
 
 ### Experience and reputation bars
 
@@ -105,4 +106,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.36.3**
+Current addon version: **1.36.4**
