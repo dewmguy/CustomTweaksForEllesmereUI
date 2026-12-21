@@ -69,6 +69,7 @@ local heightAdjustmentGeneration = 0
 local desiredFeedEdge
 local desiredFeedGrow
 local CaptureDesiredFeedEdge
+local KeepSummaryAttached
 local questCfgNative
 local questHeightCap
 local backgroundTextures
@@ -812,8 +813,17 @@ local function Text(parent, justify)
 end
 
 local function EnsureSummary(parent)
-    if summary and summary:GetParent() == parent then return summary end
-    summary = CreateFrame("Frame", nil, parent)
+    if summary then
+        summary._customTweaksLootParent = parent
+        return summary
+    end
+
+    -- Keep the replacement summary out of the native feed's visibility tree.
+    -- The native feed briefly changes its own presentation while rows enter or
+    -- leave; a UIParent child can still follow its geometry without inheriting
+    -- those transient hide/alpha states.
+    summary = CreateFrame("Frame", nil, UIParent)
+    summary._customTweaksLootParent = parent
     summary:SetFrameLevel(parent:GetFrameLevel() + 5)
     summary:EnableMouse(false)
     summary.bg = summary:CreateTexture(nil, "BACKGROUND")
@@ -843,6 +853,17 @@ local function EnsureSummary(parent)
     if EUI.PP and EUI.PP.CreateBorder then
         EUI.PP.CreateBorder(summary, 0, 0, 0, 1, 1, "OVERLAY", 2)
     end
+    summary:SetScript("OnHide", function(self)
+        if self._customTweaksAllowHide or not TrackerEnabled() then return end
+        -- If another layout pass hides the replacement, restore it on the next
+        -- frame instead of waiting for the five-second data repaint.
+        C_Timer.After(0, function()
+            if self ~= summary or not TrackerEnabled() or not KeepSummaryAttached then return end
+            local owner = FindAnchor()
+            local loot = NativeLoot()
+            if owner and loot then KeepSummaryAttached(owner, loot) end
+        end)
+    end)
     return summary
 end
 
@@ -980,6 +1001,17 @@ local function ApplySummaryStyle(row, parent, loot)
     row.xpETA:SetPoint("RIGHT", row, "RIGHT", -6, 0)
 end
 
+KeepSummaryAttached = function(parent, loot)
+    if not (parent and loot and TrackerEnabled()) then return end
+    local row = EnsureSummary(parent)
+    row._customTweaksAllowHide = nil
+    row:SetFrameStrata(parent:GetFrameStrata())
+    row:SetFrameLevel(parent:GetFrameLevel() + 5)
+    ApplySummaryStyle(row, parent, loot)
+    row:Show()
+    return row
+end
+
 local function PaintSummary()
     SyncTracking()
     local parent = FindAnchor()
@@ -989,15 +1021,18 @@ local function PaintSummary()
     RefreshUnlockFootprint(loot)
 
     if not TrackerEnabled() then
-        if summary then summary:Hide() end
+        if summary then
+            summary._customTweaksAllowHide = true
+            summary:Hide()
+        end
         if native and NativeTrackerEnabled() then native:Show() end
         return
     end
 
     if native then native:Hide() end
     if not loot then return end
-    local row = EnsureSummary(parent)
-    ApplySummaryStyle(row, parent, loot)
+    local row = KeepSummaryAttached(parent, loot)
+    if not row then return end
 
     local s = SessionState()
     local elapsed = Elapsed()
@@ -1026,7 +1061,6 @@ local function PaintSummary()
     row.xpRate:SetText(EUI.Lf("%s / hr", XP(xpPerSecond * 3600)))
     row.xpTotal:SetText(XP(s.xp))
     row.xpETA:SetText(SoonestXPGoal(currentLevel, currentXP, maximumXP, xpPerSecond))
-    row:Show()
 end
 
 local function VisibleLootRows(parent)
@@ -1075,7 +1109,8 @@ end
 local function VisualFeedEdge(parent, grow)
     -- The mover hides the live artwork behind its overlay, but the summary's
     -- geometry still defines the edge the user placed. Do not require IsShown.
-    local visual = TrackerEnabled() and summary and summary:GetParent() == parent
+    local visual = TrackerEnabled() and summary
+        and summary._customTweaksLootParent == parent
         and summary or parent
     if grow == "UP" then
         return Plain(visual:GetBottom(), "number")
@@ -1171,6 +1206,14 @@ local function RefreshQuestTrackerForCap()
         if type(EUI.PropagateAnchorChain) == "function" then
             EUI.PropagateAnchorChain("EQT_Tracker", "height")
         end
+        -- Propagation runs as a deferred batch. Follow it with one final summary
+        -- attachment pass so row insertions/removals cannot leave the widgets at
+        -- an intermediate point until the periodic repaint.
+        C_Timer.After(0, function()
+            local parent = FindAnchor()
+            local loot = NativeLoot()
+            if parent and loot then KeepSummaryAttached(parent, loot) end
+        end)
     end)
 end
 
@@ -1274,12 +1317,18 @@ local function ApplyAdaptiveFeedHeight()
         else
             AlignVisualFeedEdge(parent, grow, fixedEdge)
         end
+        KeepSummaryAttached(parent, loot)
 
         -- EllesmereUI can reapply its saved centre shortly after a resize. Run
         -- one prompt correction; the ticker below remains the final authority.
         C_Timer.After(0.1, function()
             if generation ~= heightAdjustmentGeneration then return end
             ApplyAdaptiveFeedHeight()
+            local settledParent = FindAnchor()
+            local settledLoot = NativeLoot()
+            if settledParent and settledLoot then
+                KeepSummaryAttached(settledParent, settledLoot)
+            end
         end)
     end
 
