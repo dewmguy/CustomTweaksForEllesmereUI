@@ -1173,6 +1173,9 @@ end
 
 local function SetQuestHeightCap(cap)
     if cap then cap = math.max(100, math.floor(cap + 0.5)) end
+    -- Ignore one-pixel settling differences while the anchor batch finishes.
+    -- A real Loot Feed row changes the requirement by an entire row height.
+    if cap and questHeightCap and math.abs(cap - questHeightCap) <= 1 then return end
     if cap == questHeightCap then return end
     questHeightCap = cap
     RefreshQuestTrackerForCap()
@@ -1203,17 +1206,18 @@ local function SyncQuestTrackerHeightCap(parent, loot)
     end
 
     local questTop = Plain(questFrame:GetTop(), "number")
-    local questBottom = Plain(questFrame:GetBottom(), "number")
-    local feedTop = Plain(parent:GetTop(), "number")
     local screenBottom = Plain(UIParent:GetBottom(), "number") or 0
     local feedHeight = Plain(parent:GetHeight(), "number") or 0
     if not questTop then return end
 
     -- The third Gold/XP line extends below the native Loot Feed frame. Include
     -- it in the space reserved beneath the Quest Tracker, plus any intentional
-    -- gap in the anchor relationship.
+    -- gap in the anchor relationship. Read that gap from the saved link rather
+    -- than the two live frames: during propagation their edges briefly belong
+    -- to different layout generations, which otherwise creates a resize loop.
     feedHeight = feedHeight + SummaryExtraHeight(loot)
-    local gap = questBottom and feedTop and math.max(0, questBottom - feedTop) or 0
+    local info = LootAnchorInfo()
+    local gap = math.abs(tonumber(info and info.offsetY) or 0)
     SetQuestHeightCap(questTop - screenBottom - feedHeight - gap)
 end
 
