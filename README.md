@@ -52,6 +52,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 - Include the complete Gold/XP widget in the Loot Feed's Unlock Mode footprint so bottom-edge placement does not clip its goal row.
 - Optionally fit the live Loot Feed height to its visible entries, down to a zero-entry summary-only footprint, while retaining Max Rows as its cap.
 - Keep the Gold/XP widget as the fixed visual edge selected in Unlock Mode while the live Loot Feed expands and contracts away from it.
+- When the Loot Feed is anchored below EllesmereUI's custom Quest Tracker, reserve its complete live height beneath the tracker and dynamically reduce the tracker viewport so the quest list remains scrollable above the widgets.
 
 ### Experience and reputation bars
 

@@ -69,6 +69,8 @@ local heightAdjustmentGeneration = 0
 local desiredFeedEdge
 local desiredFeedGrow
 local CaptureDesiredFeedEdge
+local questCfgNative
+local questHeightCap
 local backgroundTextures
 local playedTotal
 local playedSnapshotAt
@@ -1114,6 +1116,107 @@ local function AlignVisualFeedEdge(parent, grow, edge)
     if edge and current then OffsetFeedY(parent, edge - current) end
 end
 
+local function LootAnchorInfo()
+    local db = _G.EllesmereUIDB
+    local anchors = db and db.unlockAnchors
+    return anchors and anchors.EUI_LootFeed
+end
+
+local function LootFeedIsAnchored()
+    local info = LootAnchorInfo()
+    return info and info.target and true or false
+end
+
+local function LootFeedFollowsQuestTracker()
+    local info = LootAnchorInfo()
+    return info and info.target == "EQT_Tracker"
+end
+
+local function QuestTrackerAPI()
+    local modules = EUI._ModuleNS
+    local module = modules and modules.EllesmereUIQuestTracker
+    return module and module.EQT
+end
+
+local function InstallQuestHeightCap()
+    local eqt = QuestTrackerAPI()
+    if not (eqt and type(eqt.Cfg) == "function") then return nil end
+    if questCfgNative then return eqt end
+
+    questCfgNative = eqt.Cfg
+    eqt.Cfg = function(key)
+        local value = questCfgNative(key)
+        -- Unlock Mode must continue to expose the user's configured maximum.
+        -- At runtime only, the anchored Loot Feed may reduce the usable viewport.
+        if key == "customMaxHeight" and questHeightCap and not EUI._unlockActive then
+            local configured = tonumber(value)
+            if configured then return math.min(configured, questHeightCap) end
+        end
+        return value
+    end
+    return eqt
+end
+
+local function RefreshQuestTrackerForCap()
+    local eqt = InstallQuestHeightCap()
+    if not (eqt and type(eqt.RefreshCustom) == "function") then return end
+    eqt.RefreshCustom()
+    -- Render is deferred by one frame. Once it has adopted the new viewport,
+    -- move the Loot Feed to the tracker's new bottom without an intermediate
+    -- absolute-position correction.
+    C_Timer.After(0, function()
+        if type(EUI.PropagateAnchorChain) == "function" then
+            EUI.PropagateAnchorChain("EQT_Tracker", "height")
+        end
+    end)
+end
+
+local function SetQuestHeightCap(cap)
+    if cap then cap = math.max(100, math.floor(cap + 0.5)) end
+    if cap == questHeightCap then return end
+    questHeightCap = cap
+    RefreshQuestTrackerForCap()
+end
+
+local function SyncQuestTrackerHeightCap(parent, loot)
+    if EUI._unlockActive or ns.Get("lootFeedAdaptiveHeight") ~= true
+        or not LootFeedFollowsQuestTracker() or not TrackerEnabled() then
+        SetQuestHeightCap(nil)
+        return
+    end
+
+    local eqt = InstallQuestHeightCap()
+    local elements = EUI._unlockRegisteredElements
+    local element = elements and elements.EQT_Tracker
+    local questFrame = element and type(element.getFrame) == "function"
+        and element.getFrame("EQT_Tracker") or nil
+    if not (eqt and questFrame) then
+        SetQuestHeightCap(nil)
+        return
+    end
+
+    -- This relationship is meaningful when the custom tracker keeps its top
+    -- edge below the minimap and grows down toward the Loot Feed.
+    if questCfgNative and questCfgNative("customGrowUp") == true then
+        SetQuestHeightCap(nil)
+        return
+    end
+
+    local questTop = Plain(questFrame:GetTop(), "number")
+    local questBottom = Plain(questFrame:GetBottom(), "number")
+    local feedTop = Plain(parent:GetTop(), "number")
+    local screenBottom = Plain(UIParent:GetBottom(), "number") or 0
+    local feedHeight = Plain(parent:GetHeight(), "number") or 0
+    if not questTop then return end
+
+    -- The third Gold/XP line extends below the native Loot Feed frame. Include
+    -- it in the space reserved beneath the Quest Tracker, plus any intentional
+    -- gap in the anchor relationship.
+    feedHeight = feedHeight + SummaryExtraHeight(loot)
+    local gap = questBottom and feedTop and math.max(0, questBottom - feedTop) or 0
+    SetQuestHeightCap(questTop - screenBottom - feedHeight - gap)
+end
+
 local function ApplyAdaptiveFeedHeight()
     local loot = NativeLoot()
     local parent = FindAnchor()
@@ -1134,6 +1237,7 @@ local function ApplyAdaptiveFeedHeight()
     local target = FeedHeightForRows(loot, count)
     local current = parent:GetHeight() or 0
     local grow = loot.Get("grow") or "UP"
+    local anchored = LootFeedIsAnchored()
     if desiredFeedGrow ~= grow then
         desiredFeedGrow = grow
         desiredFeedEdge = nil
@@ -1145,7 +1249,16 @@ local function ApplyAdaptiveFeedHeight()
         heightAdjustmentGeneration = heightAdjustmentGeneration + 1
         local generation = heightAdjustmentGeneration
         parent:SetHeight(target)
-        AlignVisualFeedEdge(parent, grow, fixedEdge)
+        if anchored then
+            if not unlockActive and type(EUI.ReapplyOwnAnchor) == "function" then
+                EUI.ReapplyOwnAnchor("EUI_LootFeed")
+            end
+            if type(EUI.PropagateAnchorChain) == "function" then
+                EUI.PropagateAnchorChain("EUI_LootFeed", "height")
+            end
+        else
+            AlignVisualFeedEdge(parent, grow, fixedEdge)
+        end
 
         -- EllesmereUI can reapply its saved centre shortly after a resize. Run
         -- one prompt correction; the ticker below remains the final authority.
@@ -1155,7 +1268,17 @@ local function ApplyAdaptiveFeedHeight()
         end)
     end
 
-    if unlockActive then
+    if anchored then
+        -- An anchored element's target is its only position authority. The
+        -- absolute edge correction used for free-standing feeds would create a
+        -- visible loop with the anchor refresh.
+        desiredFeedEdge = nil
+        if adaptive then
+            SyncQuestTrackerHeightCap(parent, loot)
+        else
+            SetQuestHeightCap(nil)
+        end
+    elseif unlockActive then
         -- Follow the mover continuously, and also capture the exact final spot
         -- through the savePosition wrapper above.
         CaptureDesiredFeedEdge(parent, loot)
