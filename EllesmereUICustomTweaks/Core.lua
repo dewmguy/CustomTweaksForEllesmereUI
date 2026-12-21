@@ -82,6 +82,7 @@ local DEFAULTS = {
     lootSummarySolidBackground = true,
     lootSummaryBackgroundColor = { r = 0, g = 0, b = 0, a = 1 },
     lootFeedDisplaySeconds = 10,
+    lootFeedAdaptiveHeight = true,
     goldSessionGoals = { normalMount = true },
     xpSessionGoals = { nextLevel = true },
     keepOptionsOpenInCombat = true,

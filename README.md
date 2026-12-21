@@ -50,6 +50,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 - Skip the level 40 savings target for Paladins and Warlocks, whose class quests grant a free mount and Apprentice Riding.
 - Customize the combined widget background and Loot Feed display duration.
 - Include the complete Gold/XP widget in the Loot Feed's Unlock Mode footprint so bottom-edge placement does not clip its goal row.
+- Optionally fit the live Loot Feed height to its visible entries, down to a zero-entry summary-only footprint, while retaining Max Rows as its cap.
 
 ### Experience and reputation bars
 
@@ -104,4 +105,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.36.2**
+Current addon version: **1.36.3**

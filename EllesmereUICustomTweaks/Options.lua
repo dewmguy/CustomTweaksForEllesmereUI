@@ -166,7 +166,8 @@ local function RegisterOptions()
             _, h = W:DualRow(parent, y,
                 Slider("lootFeedDisplaySeconds", "Entry Display Time", 1, 30, 1,
                     "Seconds each item, money, reputation, currency, or skill entry remains visible before EllesmereUI begins its normal fade-out animation."),
-                nil)
+                Toggle("lootFeedAdaptiveHeight", "Fit Height to Visible Rows",
+                    "Shrinks the live Loot Feed to its current number of visible entries, including zero entries. Max Rows remains the upper limit, and the Gold/XP summary remains visible."))
             y = y - h
 
             _, h = W:SectionHeader(parent, "LOOT FEED SESSION", y); y = y - h

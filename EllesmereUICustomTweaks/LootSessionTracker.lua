@@ -64,6 +64,7 @@ local lastXP, lastMaxXP, lastLevel
 local lastCommit = 0
 local hooksInstalled = false
 local updateTicker
+local heightTicker
 local backgroundTextures
 local playedTotal
 local playedSnapshotAt
@@ -688,7 +689,6 @@ local function InstallUnlockFootprint(element)
 
     local nativeBottomExtra = element.getBottomExtra
     local nativeInsets = element.getInsets
-
     -- The native unlock box includes the ordinary pinned-summary row, but our
     -- third goal/ETA line extends beyond that row. Report the extension through
     -- EllesmereUI's published below-frame geometry when the feed grows up.
@@ -1008,6 +1008,98 @@ local function PaintSummary()
     row:Show()
 end
 
+local function VisibleLootRows(parent)
+    local count = 0
+    local children = { parent:GetChildren() }
+    for i = 1, #children do
+        local child = children[i]
+        -- Native transient rows carry both animation groups. Its pinned summary
+        -- carries the same fields but marks itself pinned; our replacement
+        -- summary has neither field.
+        if child ~= summary and child.pinned ~= true and child.show and child.fade
+            and child:IsShown() then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+local function FeedHeightForRows(loot, count)
+    local rowHeight = math.max(1, tonumber(loot.Get("rowHeight")) or 36)
+    local spacing = math.max(0, tonumber(loot.Get("spacing")) or 2)
+    local style = loot.Get("style") or "BAR"
+    local tracker = loot.Get("tracker") == true
+    local pin = tracker and rowHeight or 0
+
+    count = math.max(0, math.min(math.floor(tonumber(count) or 0),
+        math.max(1, math.floor(tonumber(loot.Get("maxRows")) or 1))))
+    if count == 0 then return math.max(1, pin) end
+
+    if style == "TRAY" then
+        local columns = math.max(1,
+            math.floor(((tonumber(loot.Get("width")) or 300) + spacing)
+                / (rowHeight + spacing)))
+        local lines = math.ceil(count / columns)
+        local calloutGap = 6
+        local pinnedSpace = tracker and (rowHeight + calloutGap) or 0
+        return pinnedSpace + rowHeight + calloutGap
+            + lines * (rowHeight + spacing) - spacing
+    end
+
+    local gap = spacing + (style == "TOAST" and 2 or 0)
+    local pinnedSpace = tracker and (rowHeight + gap) or 0
+    return pinnedSpace + count * (rowHeight + gap) - gap
+end
+
+local function ApplyAdaptiveFeedHeight()
+    local loot = NativeLoot()
+    local parent = FindAnchor()
+    if not (loot and parent) then return end
+
+    -- Unlock Mode deliberately keeps the configured maximum footprint. That
+    -- makes placement honest about how far a full feed can grow and preserves
+    -- EllesmereUI's native centre-based position saving across reloads.
+    local adaptive = ns.Get("lootFeedAdaptiveHeight") == true
+        and not EUI._unlockActive
+    local count
+    if adaptive then
+        count = VisibleLootRows(parent)
+    else
+        count = math.max(1, math.floor(tonumber(loot.Get("maxRows")) or 1))
+    end
+    local target = FeedHeightForRows(loot, count)
+    local current = parent:GetHeight() or 0
+    if math.abs(current - target) > 0.1 then
+        local grow = loot.Get("grow") or "UP"
+        local oldEdge = grow == "UP" and parent:GetBottom() or parent:GetTop()
+        parent:SetHeight(target)
+        if oldEdge then
+            local newEdge = grow == "UP" and parent:GetBottom() or parent:GetTop()
+            local delta = newEdge and (oldEdge - newEdge)
+            local point, relative, relativePoint, x, y = parent:GetPoint(1)
+            local secret = _G.issecretvalue and (issecretvalue(delta)
+                or issecretvalue(x) or issecretvalue(y))
+            if delta and math.abs(delta) > 0.01 and point and not secret then
+                parent:ClearAllPoints()
+                parent:SetPoint(point, relative or UIParent, relativePoint or point,
+                    x or 0, (y or 0) + delta)
+            end
+        end
+    end
+end
+
+local function SyncAdaptiveHeightTicker()
+    if ns.Get("lootFeedAdaptiveHeight") == true then
+        if not heightTicker then
+            heightTicker = C_Timer.NewTicker(0.25, ApplyAdaptiveFeedHeight)
+        end
+    elseif heightTicker then
+        heightTicker:Cancel()
+        heightTicker = nil
+    end
+    ApplyAdaptiveFeedHeight()
+end
+
 local function InstallHooks()
     if hooksInstalled then return end
     local loot = NativeLoot()
@@ -1016,7 +1108,10 @@ local function InstallHooks()
         hooksecurefunc(loot, "Apply", function() C_Timer.After(0, PaintSummary) end)
     end
     if type(loot.ApplyStyle) == "function" then
-        hooksecurefunc(loot, "ApplyStyle", function() C_Timer.After(0, PaintSummary) end)
+        hooksecurefunc(loot, "ApplyStyle", function()
+            C_Timer.After(0, PaintSummary)
+            C_Timer.After(0, ApplyAdaptiveFeedHeight)
+        end)
     end
     hooksInstalled = true
 end
@@ -1039,7 +1134,9 @@ function ns.ApplyLootSessionTracker()
     InstallHooks()
     SyncTracking()
     RequestPlayedSnapshot()
+    SyncAdaptiveHeightTicker()
     C_Timer.After(0, PaintSummary)
+    C_Timer.After(0, ApplyAdaptiveFeedHeight)
 end
 
 local events = CreateFrame("Frame")
