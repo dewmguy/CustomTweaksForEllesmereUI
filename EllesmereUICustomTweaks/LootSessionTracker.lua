@@ -69,6 +69,7 @@ local heightAdjustmentGeneration = 0
 local desiredFeedEdge
 local desiredFeedGrow
 local CaptureDesiredFeedEdge
+local ApplyAdaptiveFeedHeight
 local KeepSummaryAttached
 local questCfgNative
 local questHeightCap
@@ -697,6 +698,33 @@ local function InstallUnlockFootprint(element)
     local nativeBottomExtra = element.getBottomExtra
     local nativeInsets = element.getInsets
     local nativeSavePosition = element.savePosition
+    local nativeSetWidth = element.setWidth
+    -- A height-only change to the Quest Tracker also propagates width matches.
+    -- The native width setter restyles every row and resets the feed to Max
+    -- Rows, even when its width is unchanged. Skip only redundant live matches.
+    if nativeSetWidth then
+        element.setWidth = function(key, width, ...)
+            if not (width and EUI._propagatingMatch and not EUI._unlockActive
+                and ns.Get("lootFeedAdaptiveHeight") == true) then
+                return nativeSetWidth(key, width, ...)
+            end
+            local loot = NativeLoot()
+            local frame = element.getFrame(key)
+            if not (loot and frame) then return nativeSetWidth(key, width, ...) end
+            local wanted = math.max(150, EUI.PP.Snap(width))
+            if math.abs(loot.Get("width") - wanted) < 0.01
+                and math.abs(frame:GetWidth() - wanted) < 0.01 then return end
+
+            -- Restore the pre-restyle height before measuring the fixed edge.
+            -- The new width may also change the number of icon tray lines.
+            local height = frame:GetHeight()
+            nativeSetWidth(key, width, ...)
+            if height > 0 and frame:GetHeight() ~= height then frame:SetHeight(height) end
+            ApplyAdaptiveFeedHeight()
+            if summary and TrackerEnabled() then KeepSummaryAttached(frame, loot) end
+        end
+    end
+
     -- The native unlock box includes the ordinary pinned-summary row, but our
     -- third goal/ETA line extends beyond that row. Report the extension through
     -- EllesmereUI's published below-frame geometry when the feed grows up.
@@ -813,17 +841,13 @@ local function Text(parent, justify)
 end
 
 local function EnsureSummary(parent)
-    if summary then
-        summary._customTweaksLootParent = parent
-        return summary
-    end
+    if summary then return summary end
 
     -- Keep the replacement summary out of the native feed's visibility tree.
     -- The native feed briefly changes its own presentation while rows enter or
     -- leave; a UIParent child can still follow its geometry without inheriting
     -- those transient hide/alpha states.
     summary = CreateFrame("Frame", nil, UIParent)
-    summary._customTweaksLootParent = parent
     summary:SetFrameLevel(parent:GetFrameLevel() + 5)
     summary:EnableMouse(false)
     summary.bg = summary:CreateTexture(nil, "BACKGROUND")
@@ -894,6 +918,31 @@ local function SetBackground(texture, loot, fade)
     texture:SetGradient("HORIZONTAL", gradientFrom, gradientTo)
 end
 
+local function PositionSummary(row, parent, loot)
+    local up = loot.Get("grow") == "UP"
+    local extra = SummaryExtraHeight(loot)
+    local point = up and "BOTTOMLEFT" or "TOPLEFT"
+    local relative, x, y = parent, 0, up and -extra or extra
+
+    -- The two TOP-to-BOTTOM links snap their centres to pixels independently.
+    -- When the tracker fills the available space, keep the last pixel fixed.
+    -- A shorter tracker, a moved feed or Unlock Mode follows the feed normally.
+    if up and questHeightCap and not EUI._unlockActive then
+        local bottom = Plain(parent:GetBottom(), "number")
+        local left = Plain(parent:GetLeft(), "number")
+        local gap = bottom and bottom - extra - (UIParent:GetBottom() or 0)
+        if left and gap and math.abs(gap) <= 2 * (EUI.PP.mult or 1) then
+            relative, x, y = UIParent, left - (UIParent:GetLeft() or 0), 0
+        end
+    end
+
+    local p, rel, rp, dx, dy = row:GetPoint(1)
+    if p == point and rel == relative and rp == point
+        and math.abs(dx - x) < 0.01 and math.abs(dy - y) < 0.01 then return end
+    row:ClearAllPoints()
+    row:SetPoint(point, relative, point, x, y)
+end
+
 local function ApplySummaryStyle(row, parent, loot)
     local width = loot.Get("width")
     local height = loot.Get("rowHeight")
@@ -907,15 +956,7 @@ local function ApplySummaryStyle(row, parent, loot)
     local barWidth = loot.Get("barWidth")
 
     row:SetSize(width, summaryHeight)
-    row:ClearAllPoints()
-    if loot.Get("grow") == "UP" then
-        -- The native feed reserves one ordinary row for its pinned summary.
-        -- Grow the third line away from the loot rows so the extra height does
-        -- not overlap the first transient entry.
-        row:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, -extraHeight)
-    else
-        row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, extraHeight)
-    end
+    PositionSummary(row, parent, loot)
 
     local iconSize, iconLeft, iconTopInset
     row.icon:ClearAllPoints()
@@ -1107,15 +1148,15 @@ local function FeedHeightForRows(loot, count)
 end
 
 local function VisualFeedEdge(parent, grow)
-    -- The mover hides the live artwork behind its overlay, but the summary's
-    -- geometry still defines the edge the user placed. Do not require IsShown.
-    local visual = TrackerEnabled() and summary
-        and summary._customTweaksLootParent == parent
-        and summary or parent
+    -- Measure the native slot including the third line even when the widget
+    -- itself is fixed to the screen or hidden by the mover.
+    local extra = TrackerEnabled() and SummaryExtraHeight(NativeLoot()) or 0
     if grow == "UP" then
-        return Plain(visual:GetBottom(), "number")
+        local bottom = Plain(parent:GetBottom(), "number")
+        return bottom and bottom - extra
     end
-    return Plain(visual:GetTop(), "number")
+    local top = Plain(parent:GetTop(), "number")
+    return top and top + extra
 end
 
 local function ClampVisualFeedEdge(edge, grow)
@@ -1200,20 +1241,16 @@ local function RefreshQuestTrackerForCap()
     -- move the Loot Feed to the tracker's new bottom without an intermediate
     -- absolute-position correction.
     C_Timer.After(0, function()
+        if EUI._unlockActive or not LootFeedFollowsQuestTracker() then return end
         if type(EUI.ReapplyOwnAnchor) == "function" then
             EUI.ReapplyOwnAnchor("EUI_LootFeed")
         end
         if type(EUI.PropagateAnchorChain) == "function" then
             EUI.PropagateAnchorChain("EQT_Tracker", "height")
         end
-        -- Propagation runs as a deferred batch. Follow it with one final summary
-        -- attachment pass so row insertions/removals cannot leave the widgets at
-        -- an intermediate point until the periodic repaint.
-        C_Timer.After(0, function()
-            local parent = FindAnchor()
-            local loot = NativeLoot()
-            if parent and loot then KeepSummaryAttached(parent, loot) end
-        end)
+        if summary and anchor and TrackerEnabled() then
+            PositionSummary(summary, anchor, NativeLoot())
+        end
     end)
 end
 
@@ -1267,7 +1304,7 @@ local function SyncQuestTrackerHeightCap(parent, loot)
     SetQuestHeightCap(questTop - screenBottom - feedHeight - gap)
 end
 
-local function ApplyAdaptiveFeedHeight()
+ApplyAdaptiveFeedHeight = function()
     local loot = NativeLoot()
     local parent = FindAnchor()
     if not (loot and parent) then return end
@@ -1289,7 +1326,8 @@ local function ApplyAdaptiveFeedHeight()
     local grow = loot.Get("grow") or "UP"
     local anchored = LootFeedIsAnchored()
     local questChain = anchored and adaptive and LootFeedFollowsQuestTracker()
-    if desiredFeedGrow ~= grow then
+    local growChanged = desiredFeedGrow ~= grow
+    if growChanged then
         desiredFeedGrow = grow
         desiredFeedEdge = nil
     end
@@ -1317,19 +1355,21 @@ local function ApplyAdaptiveFeedHeight()
         else
             AlignVisualFeedEdge(parent, grow, fixedEdge)
         end
-        KeepSummaryAttached(parent, loot)
+        -- Only a free-standing feed needs to counter a delayed centre restore.
+        if not anchored then
+            C_Timer.After(0.1, function()
+                if generation == heightAdjustmentGeneration then ApplyAdaptiveFeedHeight() end
+            end)
+        end
+    end
 
-        -- EllesmereUI can reapply its saved centre shortly after a resize. Run
-        -- one prompt correction; the ticker below remains the final authority.
-        C_Timer.After(0.1, function()
-            if generation ~= heightAdjustmentGeneration then return end
-            ApplyAdaptiveFeedHeight()
-            local settledParent = FindAnchor()
-            local settledLoot = NativeLoot()
-            if settledParent and settledLoot then
-                KeepSummaryAttached(settledParent, settledLoot)
-            end
-        end)
+    local previousCap = questHeightCap
+    SyncQuestTrackerHeightCap(parent, loot)
+    -- Moving the third line to the other edge changes the anchor insets
+    -- even if no new Quest Tracker render is needed.
+    if questChain and previousCap == questHeightCap and growChanged
+        and type(EUI.ReapplyOwnAnchor) == "function" then
+        EUI.ReapplyOwnAnchor("EUI_LootFeed")
     end
 
     if anchored then
@@ -1337,11 +1377,6 @@ local function ApplyAdaptiveFeedHeight()
         -- absolute edge correction used for free-standing feeds would create a
         -- visible loop with the anchor refresh.
         desiredFeedEdge = nil
-        if adaptive then
-            SyncQuestTrackerHeightCap(parent, loot)
-        else
-            SetQuestHeightCap(nil)
-        end
     elseif unlockActive then
         -- Follow the mover continuously, and also capture the exact final spot
         -- through the savePosition wrapper above.
@@ -1355,6 +1390,7 @@ local function ApplyAdaptiveFeedHeight()
     elseif not adaptiveEnabled then
         desiredFeedEdge = nil
     end
+    if summary and TrackerEnabled() then PositionSummary(summary, parent, loot) end
 end
 
 local function SyncAdaptiveHeightTicker()

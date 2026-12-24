@@ -107,4 +107,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.36.9**
+Current addon version: **1.36.10**
