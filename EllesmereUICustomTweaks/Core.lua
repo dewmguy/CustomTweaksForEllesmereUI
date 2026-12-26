@@ -11,6 +11,8 @@ EUI._ModuleNS[ADDON_NAME] = ns
 
 local DEFAULTS = {
     showTooltipItemLevel = true,
+    dimBankSearch = true,
+    searchBankFromBags = true,
     movableTaxiMap = true,
     taxiMapPosition = false,
     hideFlightYou = true,
@@ -1174,6 +1176,7 @@ function ns.ApplyAll()
     if ns.ApplyDataBarGradients then ns.ApplyDataBarGradients() end
     if ns.ApplyPallyPowerAutoAssign then ns.ApplyPallyPowerAutoAssign() end
     if ns.ApplyTaxiMapMover then ns.ApplyTaxiMapMover() end
+    if ns.ApplyBankSearch then ns.ApplyBankSearch() end
     if ns.ApplyTooltipItemLevel then ns.ApplyTooltipItemLevel() end
     ApplyGameMenuCombatButton()
     SyncPlayerRevealEvents()

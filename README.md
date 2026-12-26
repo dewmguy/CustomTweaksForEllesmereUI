@@ -12,6 +12,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 - Keep or restore the EllesmereUI options window around combat restrictions.
 - Show the EllesmereUI entry from the Escape menu when appropriate.
 - Make the taxi map movable and remember its position.
+- Under **Windows → Bank Search**, dim nonmatching items in place and let inventory searches filter the open bank. Both options are enabled by default and can be changed separately.
 
 ### Tooltips
 
@@ -98,6 +99,7 @@ Required:
 
 Optional integrations:
 
+- EllesmereUIBags
 - EllesmereUIForeverEssentials
 - EllesmereUIUnitFrames
 - EllesmereUIQuestTracker
@@ -107,4 +109,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.36.10**
+Current addon version: **1.37.0**

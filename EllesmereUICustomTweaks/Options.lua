@@ -115,6 +115,15 @@ local function RegisterOptions()
                   if ns.ResetTaxiMapPosition then ns.ResetTaxiMapPosition() end
               end })
         y = y - h
+        if ns.ApplyBankSearch then
+            _, h = W:SectionHeader(parent, "BANK SEARCH", y); y = y - h
+            _, h = W:DualRow(parent, y,
+                Toggle("dimBankSearch", "Dim Nonmatching Bank Items",
+                    "Keep items in their usual slots and fade nonmatches to 20% opacity. Turn off to hide nonmatches."),
+                Toggle("searchBankFromBags", "Search Bank from Bags",
+                    "Apply inventory searches to the open bank. Searching the bank already searches your bags."))
+            y = y - h
+        end
         end
 
         if pageName == PAGE_TOOLTIPS then
