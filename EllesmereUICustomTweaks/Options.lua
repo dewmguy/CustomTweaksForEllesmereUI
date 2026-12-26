@@ -181,7 +181,7 @@ local function RegisterOptions()
 
             _, h = W:SectionHeader(parent, "LOOT FEED SESSION", y); y = y - h
             local durableLoot = Toggle("durableLootSession", "Persist Gold and XP Session",
-                "Caches this character's Loot Feed gold and XP counters across reloads and relogs until Reset Cached Session is used. Offline time is excluded from the hourly-rate clock.")
+                "Keeps gold and XP across reloads and relogs until you reset the session. Gold received includes vendor sales, mail and trades. Spending lowers the total. Unsold loot adds no gold. Offline time is excluded.")
             durableLoot.setValue = function(value)
                 ns.Set("durableLootSession", value)
                 EUI:RefreshPage()
@@ -197,7 +197,7 @@ local function RegisterOptions()
             y = y - h
 
             local playedRates = Toggle("lootRatesUsePlayedTime", "Use /played for Hourly Averages",
-                "Bases gold/hour on this character's current wallet and XP/hour on all XP earned toward the current level, divided by total character /played time. When disabled, hourly rates and goal times use a recent 30-minute weighted average. Cached session totals remain unchanged.")
+                "Divide your current wallet and lifetime XP by total character /played time. With this off, hourly rates and goal predictions use a weighted average of gold received and XP earned over the last 30 minutes of play. Spending only reduces the session total in this mode.")
             playedRates.disabled = function() return not ns.Get("durableLootSession") end
             _, h = W:DualRow(parent, y, playedRates, nil)
             y = y - h

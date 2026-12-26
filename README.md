@@ -45,7 +45,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 ### Loot Feed, gold, and experience
 
 - Add durable gold and XP session accounting that survives reloads and relogs.
-- Account for spending as well as income.
+- Count gold when it reaches your wallet, including vendor sales, mail, and trades. Spending reduces the session total. Loot rows still show item prices. Upgrading from 1.37.0 or earlier keeps the previous total, including any item estimates already credited.
 - Show hourly rates and goal predictions using a recent 30-minute weighted average or character `/played` time.
 - Display selectable gold, riding, next-level, and level-milestone goals.
 - Skip the level 40 savings target for Paladins and Warlocks, whose class quests grant a free mount and Apprentice Riding.
@@ -109,4 +109,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.37.0**
+Current addon version: **1.37.1**

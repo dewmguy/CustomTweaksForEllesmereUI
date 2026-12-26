@@ -182,7 +182,6 @@ end
 local function EmptyState()
     return {
         coin = 0,
-        items = 0,
         spent = 0,
         xp = 0,
         elapsed = 0,
@@ -196,6 +195,8 @@ end
 local function NormalizeState(saved)
     if type(saved) ~= "table" then return EmptyState() end
     saved.coin = math.max(0, tonumber(saved.coin) or 0)
+    -- Versions through 1.37.0 credited estimated item prices at pickup. Keep
+    -- that amount in the opening balance, never in the new receipt rate.
     saved.items = math.max(0, tonumber(saved.items) or 0)
     saved.spent = math.max(0, tonumber(saved.spent) or 0)
     saved.xp = math.max(0, tonumber(saved.xp) or 0)
@@ -207,7 +208,9 @@ local function NormalizeState(saved)
         if type(minute) ~= "number" or type(bucket) ~= "table" then
             saved.rateBuckets[minute] = nil
         else
-            bucket.gold = math.max(0, tonumber(bucket.gold) or 0)
+            -- Old "gold" buckets mixed estimates and coin. Let them age
+            -- out naturally and keep using the same minutes for XP.
+            bucket.coin = math.max(0, tonumber(bucket.coin) or 0)
             bucket.xp = math.max(0, tonumber(bucket.xp) or 0)
         end
     end
@@ -245,10 +248,9 @@ local function CommitElapsed(stop)
     if runningSince and s.started then
         local now = GetTime()
         s.elapsed = s.elapsed + math.max(0, now - runningSince)
-        runningSince = stop and nil or now
-    elseif stop then
-        runningSince = nil
+        runningSince = now
     end
+    if stop then runningSince = nil end
     if s.started then s.lastSeen = time and time() or s.lastSeen end
     lastCommit = GetTime()
 end
@@ -270,22 +272,15 @@ local function BeginSession()
     return s
 end
 
-local function AddRateGain(s, kind, amount)
-    local field
-    if kind == "coin" or kind == "items" then
-        field = "gold"
-    elseif kind == "xp" then
-        field = "xp"
-    else
-        return
-    end
+local function AddRateGain(s, field, amount)
+    if field ~= "coin" and field ~= "xp" then return end
 
     local elapsed = Elapsed()
     local minute = math.floor(elapsed / RECENT_RATE_BUCKET)
     s.rateBuckets = type(s.rateBuckets) == "table" and s.rateBuckets or {}
     local bucket = s.rateBuckets[minute]
     if type(bucket) ~= "table" then
-        bucket = { gold = 0, xp = 0 }
+        bucket = { coin = 0, xp = 0 }
         s.rateBuckets[minute] = bucket
     end
     bucket[field] = (tonumber(bucket[field]) or 0) + amount
@@ -324,7 +319,9 @@ local function RecentWeightedRate(s, field, elapsed)
             local bucketEnd = bucketStart + RECENT_RATE_BUCKET
             local overlapStart = math.max(windowStart, bucketStart)
             local overlapEnd = math.min(elapsed, bucketEnd)
-            if overlapEnd > overlapStart then
+            -- A receipt exactly on the minute already belongs to the new
+            -- bucket, even before the next frame advances the clock.
+            if overlapEnd > overlapStart or bucketStart == elapsed then
                 -- Minute buckets keep SavedVariables compact. Their midpoint is
                 -- a sufficiently precise timestamp for a 30-minute forecast.
                 local midpoint = (overlapStart + overlapEnd) / 2
@@ -415,107 +412,19 @@ local function SyncTracking()
     end
 end
 
-local compiled = {}
-local function Compile(formatString, anchored)
-    local parts, index, first = {}, 1, nil
-    while true do
-        local startAt, endAt, position, kind = formatString:find("%%(%d?)%$?([sd])", index)
-        parts[#parts + 1] = (formatString:sub(index, startAt and startAt - 1)
-            :gsub("[%^%$%(%)%.%[%]%*%+%-%?%%]", "%%%0"))
-        if not startAt then break end
-        first = first or tonumber(position)
-        parts[#parts + 1] = kind == "d" and "(%d+)" or "(.-)"
-        index = endAt + 1
-    end
-    return { pattern = (anchored and "^" or "") .. table.concat(parts)
-        .. (anchored and "$" or ""), swap = first == 2 }
-end
-
-local function Match(globalKey, text, loose)
-    local entry = compiled[globalKey]
-    if entry == nil then
-        local formatString = _G[globalKey]
-        entry = type(formatString) == "string" and formatString ~= ""
-            and Compile(formatString, not loose) or false
-        compiled[globalKey] = entry
-    end
-    if not entry then return end
-    local first, second = text:match(entry.pattern)
-    if entry.swap then return second, first end
-    return first, second
-end
-
-local function TrackMoneyGain(text)
-    local copper = 0
-    for globalKey, multiplier in pairs({ GOLD_AMOUNT = 10000, SILVER_AMOUNT = 100, COPPER_AMOUNT = 1 }) do
-        local amount = Match(globalKey, text, true)
-        if amount then copper = copper + (tonumber(amount) or 0) * multiplier end
-    end
-    if copper > 0 then Add("coin", copper) end
-end
-
-local function AuctionPrice(link)
-    local module = EUI._ModuleNS and EUI._ModuleNS["EllesmereUIForeverEssentials"]
-    if module and type(module.AuctionPrice) == "function" then
-        return module.AuctionPrice(link)
-    end
-    local api = _G.Auctionator and Auctionator.API and Auctionator.API.v1
-    if api and api.GetAuctionPriceByItemLink then
-        local ok, price = pcall(api.GetAuctionPriceByItemLink, "EllesmereUI", link)
-        if ok and type(price) == "number" and price > 0 then return price end
-    end
-end
-
-local function ItemValue(link, sellPrice, bindType)
-    if Enum and Enum.ItemBind and bindType == Enum.ItemBind.Quest then return 0 end
-    if Enum and Enum.ItemBind and bindType == Enum.ItemBind.OnAcquire then return sellPrice or 0 end
-    local loot = NativeLoot()
-    return loot and loot.Get("auctionPrices") and AuctionPrice(link) or sellPrice or 0
-end
-
-local function CountItem(link, count, retried)
-    local name, _, _, _, _, _, _, _, _, _, sellPrice, _, _, bindType = C_Item.GetItemInfo(link)
-    if not name then
-        if not retried and Item and Item.CreateFromItemLink then
-            Item:CreateFromItemLink(link):ContinueOnItemLoad(function()
-                if tracking then CountItem(link, count, true) end
-            end)
-        end
-        return
-    end
-    Add("items", ItemValue(link, sellPrice, bindType) * count)
-end
-
-local ITEM_KEYS = {
-    { "LOOT_ITEM_SELF_MULTIPLE", true }, { "LOOT_ITEM_SELF", true },
-    { "LOOT_ITEM_PUSHED_SELF_MULTIPLE", false }, { "LOOT_ITEM_PUSHED_SELF", false },
-    { "LOOT_ITEM_BONUS_ROLL_SELF_MULTIPLE", true }, { "LOOT_ITEM_BONUS_ROLL_SELF", true },
-    { "LOOT_ITEM_CREATED_SELF_MULTIPLE", false }, { "LOOT_ITEM_CREATED_SELF", false },
-}
-
-local function TrackLoot(text)
-    for i = 1, #ITEM_KEYS do
-        local itemText, count = Match(ITEM_KEYS[i][1], text)
-        if itemText then
-            if ITEM_KEYS[i][2] then
-                local link = itemText:find("|Hitem:", 1, true) and itemText or nil
-                if not link then
-                    local name = itemText:match("^%[(.-)%]$")
-                    local itemID = name and C_Item.GetItemInfoInstant(name)
-                    if itemID then link = "item:" .. itemID end
-                end
-                if link then CountItem(link, tonumber(count) or 1) end
-            end
-            return
-        end
-    end
-end
-
 local function TrackWallet()
     local current = Plain(GetMoney and GetMoney(), "number")
     if not current then return end
-    if lastMoney and current < lastMoney then Add("spent", lastMoney - current) end
+    -- A vendor sale can change the wallet without any money chat message.
+    -- Use the same source for all receipts so loot, chat and the eventual
+    -- sale cannot each credit the same earnings.
+    local delta = current - (lastMoney or current)
     lastMoney = current
+    if delta > 0 then
+        Add("coin", delta)
+    elseif delta < 0 then
+        Add("spent", -delta)
+    end
 end
 
 local function TrackExperience()
@@ -1077,13 +986,12 @@ local function PaintSummary()
 
     local s = SessionState()
     local elapsed = Elapsed()
-    local gross = s.coin + s.items
-    local net = gross - s.spent
+    local net = s.coin + (s.items or 0) - s.spent
     local wallet = Plain(GetMoney and GetMoney(), "number") or 0
     local currentXP = Plain(UnitXP and UnitXP("player"), "number")
     local maximumXP = Plain(UnitXPMax and UnitXPMax("player"), "number")
     local currentLevel = Plain(UnitLevel and UnitLevel("player"), "number")
-    local goldPerSecond = AdaptiveRate(s, "gold", gross, elapsed)
+    local goldPerSecond = AdaptiveRate(s, "coin", s.coin, elapsed)
     local xpPerSecond = AdaptiveRate(s, "xp", s.xp, elapsed)
     if ns.Get("lootRatesUsePlayedTime") == true then
         local played = CharacterPlayedTime()
@@ -1448,8 +1356,6 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_LOGOUT")
-events:RegisterEvent("CHAT_MSG_MONEY")
-events:RegisterEvent("CHAT_MSG_LOOT")
 events:RegisterEvent("PLAYER_MONEY")
 events:RegisterEvent("PLAYER_XP_UPDATE")
 events:RegisterEvent("UPDATE_FACTION")
@@ -1485,13 +1391,7 @@ events:SetScript("OnEvent", function(_, event, ...)
     SyncTracking()
     RequestPlayedSnapshot()
     if not tracking then return end
-    if event == "CHAT_MSG_MONEY" then
-        local text = Plain((...), "string")
-        if text then TrackMoneyGain(text) end
-    elseif event == "CHAT_MSG_LOOT" then
-        local text = Plain((...), "string")
-        if text then TrackLoot(text) end
-    elseif event == "PLAYER_MONEY" then
+    if event == "PLAYER_MONEY" then
         TrackWallet()
     elseif event == "PLAYER_XP_UPDATE" then
         local unit = ...
@@ -1503,6 +1403,8 @@ end)
 updateTicker = C_Timer.NewTicker(5, function()
     InstallHooks()
     SyncTracking()
+    -- Catch a delayed wallet update on the existing refresh tick.
+    if tracking then TrackWallet() end
     if tracking and SessionState().started and GetTime() - lastCommit >= COMMIT_INTERVAL then
         CommitElapsed(false)
     end
