@@ -19,6 +19,7 @@ local RECENT_RATE_HALF_LIFE = 15 * 60
 local RECENT_RATE_BUCKET = 60
 local RECENT_RATE_DECAY = math.log(2) / RECENT_RATE_HALF_LIFE
 local COMMIT_INTERVAL = 60
+local ZERO_CONFIRM_SECONDS = 30
 local COPPER_PER_GOLD = 10000
 local MOUNT_TRAINING_COST = 100 * COPPER_PER_GOLD
 local MOUNT_ITEM_COST = 20 * COPPER_PER_GOLD
@@ -59,7 +60,8 @@ local tracking = false
 local runningSince
 local state
 local stateKey
-local lastMoney
+local inWorld = false
+local lastMoney, zeroSince, pendingMoney
 local lastXP, lastMaxXP, lastLevel
 local lastCommit = 0
 local hooksInstalled = false
@@ -181,8 +183,7 @@ end
 
 local function EmptyState()
     return {
-        coin = 0,
-        spent = 0,
+        receipts = 0,
         xp = 0,
         elapsed = 0,
         rateBuckets = {},
@@ -194,11 +195,9 @@ end
 
 local function NormalizeState(saved)
     if type(saved) ~= "table" then return EmptyState() end
-    saved.coin = math.max(0, tonumber(saved.coin) or 0)
-    -- Versions through 1.37.0 credited estimated item prices at pickup. Keep
-    -- that amount in the opening balance, never in the new receipt rate.
-    saved.items = math.max(0, tonumber(saved.items) or 0)
-    saved.spent = math.max(0, tonumber(saved.spent) or 0)
+    saved.receipts = math.max(0, tonumber(saved.receipts) or 0)
+    saved.openingMoney = tonumber(saved.openingMoney)
+    saved.wallet = tonumber(saved.wallet)
     saved.xp = math.max(0, tonumber(saved.xp) or 0)
     saved.elapsed = math.max(0, tonumber(saved.elapsed) or 0)
     saved.rateBuckets = type(saved.rateBuckets) == "table" and saved.rateBuckets or {}
@@ -208,9 +207,9 @@ local function NormalizeState(saved)
         if type(minute) ~= "number" or type(bucket) ~= "table" then
             saved.rateBuckets[minute] = nil
         else
-            -- Old "gold" buckets mixed estimates and coin. Let them age
-            -- out naturally and keep using the same minutes for XP.
-            bucket.coin = math.max(0, tonumber(bucket.coin) or 0)
+            -- Older gold/coin samples can include an entire login balance.
+            -- Leave them to age out while keeping the minutes and their XP.
+            bucket.receipts = math.max(0, tonumber(bucket.receipts) or 0)
             bucket.xp = math.max(0, tonumber(bucket.xp) or 0)
         end
     end
@@ -273,14 +272,12 @@ local function BeginSession()
 end
 
 local function AddRateGain(s, field, amount)
-    if field ~= "coin" and field ~= "xp" then return end
-
     local elapsed = Elapsed()
     local minute = math.floor(elapsed / RECENT_RATE_BUCKET)
     s.rateBuckets = type(s.rateBuckets) == "table" and s.rateBuckets or {}
     local bucket = s.rateBuckets[minute]
     if type(bucket) ~= "table" then
-        bucket = { coin = 0, xp = 0 }
+        bucket = { receipts = 0, xp = 0 }
         s.rateBuckets[minute] = bucket
     end
     bucket[field] = (tonumber(bucket[field]) or 0) + amount
@@ -391,8 +388,62 @@ local function SummaryExtraHeight(loot)
     return etaFontSize + 4
 end
 
+local function ClearWalletSample()
+    lastMoney, zeroSince, pendingMoney = nil, nil, nil
+end
+
+local function TrackWallet(moneyEvent)
+    if not tracking or not inWorld then return end
+    if moneyEvent then pendingMoney = true end
+    local current = Plain(GetMoney and GetMoney(), "number")
+    if not current or current < 0 then return end
+
+    -- GetMoney can report zero while the character is loading. Keep the
+    -- last good reading through a transient zero, including across ticks.
+    if current == 0 and lastMoney ~= 0 then
+        zeroSince = zeroSince or GetTime()
+        if GetTime() - zeroSince < ZERO_CONFIRM_SECONDS then return end
+    end
+    zeroSince = nil
+
+    local s = SessionState()
+    if not s.openingMoney then
+        -- The old tracker had no opening wallet. Retain a possible signed
+        -- net, but never infer a negative starting balance. Preserve the
+        -- legacy fields separately in case a later correction is needed.
+        local oldNet = (tonumber(s.coin) or 0) + (tonumber(s.items) or 0)
+            - (tonumber(s.spent) or 0)
+        s.openingMoney = math.max(0, current - oldNet)
+    elseif s.walletPaused and s.wallet then
+        -- Exclude changes made while the user explicitly disabled tracking.
+        s.openingMoney = math.max(0, s.openingMoney + current - s.wallet)
+    end
+    s.walletPaused = nil
+    -- A long interruption can outlast the zero check. Remember the
+    -- exact pre-zero amount so its return cannot count as fresh income.
+    if current == 0 and s.wallet and s.wallet > 0 then
+        s.beforeZero = s.wallet
+    end
+    local recovered = current > 0 and current == s.beforeZero
+    if current > 0 then s.beforeZero = nil end
+    s.wallet = current
+
+    -- The first reliable value on each world entry is a baseline. Only a
+    -- live money event (or its delayed read) can add to the hourly rate.
+    local delta = current - (lastMoney or current)
+    local credit = pendingMoney and not recovered
+    pendingMoney = moneyEvent and lastMoney == current or nil
+    lastMoney = current
+    if credit and delta > 0 then
+        Add("receipts", delta)
+    elseif delta < 0 then
+        BeginSession()
+    end
+end
+
 local function SetBaselines()
-    lastMoney = Plain(GetMoney and GetMoney(), "number")
+    ClearWalletSample()
+    TrackWallet()
     lastXP = Plain(UnitXP and UnitXP("player"), "number")
     lastMaxXP = Plain(UnitXPMax and UnitXPMax("player"), "number")
     lastLevel = Plain(UnitLevel and UnitLevel("player"), "number")
@@ -407,23 +458,10 @@ local function SyncTracking()
         if s.started then runningSince = GetTime() end
         SetBaselines()
     else
+        if state and state.openingMoney then state.walletPaused = true end
         CommitElapsed(true)
-        lastMoney, lastXP, lastMaxXP, lastLevel = nil, nil, nil, nil
-    end
-end
-
-local function TrackWallet()
-    local current = Plain(GetMoney and GetMoney(), "number")
-    if not current then return end
-    -- A vendor sale can change the wallet without any money chat message.
-    -- Use the same source for all receipts so loot, chat and the eventual
-    -- sale cannot each credit the same earnings.
-    local delta = current - (lastMoney or current)
-    lastMoney = current
-    if delta > 0 then
-        Add("coin", delta)
-    elseif delta < 0 then
-        Add("spent", -delta)
+        ClearWalletSample()
+        lastXP, lastMaxXP, lastLevel = nil, nil, nil
     end
 end
 
@@ -986,12 +1024,12 @@ local function PaintSummary()
 
     local s = SessionState()
     local elapsed = Elapsed()
-    local net = s.coin + (s.items or 0) - s.spent
-    local wallet = Plain(GetMoney and GetMoney(), "number") or 0
+    local wallet = s.wallet or 0
+    local net = wallet - (s.openingMoney or wallet)
     local currentXP = Plain(UnitXP and UnitXP("player"), "number")
     local maximumXP = Plain(UnitXPMax and UnitXPMax("player"), "number")
     local currentLevel = Plain(UnitLevel and UnitLevel("player"), "number")
-    local goldPerSecond = AdaptiveRate(s, "coin", s.coin, elapsed)
+    local goldPerSecond = AdaptiveRate(s, "receipts", s.receipts, elapsed)
     local xpPerSecond = AdaptiveRate(s, "xp", s.xp, elapsed)
     if ns.Get("lootRatesUsePlayedTime") == true then
         local played = CharacterPlayedTime()
@@ -1355,6 +1393,7 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("PLAYER_LEAVING_WORLD")
 events:RegisterEvent("PLAYER_LOGOUT")
 events:RegisterEvent("PLAYER_MONEY")
 events:RegisterEvent("PLAYER_XP_UPDATE")
@@ -1374,15 +1413,26 @@ events:SetScript("OnEvent", function(_, event, ...)
         PaintSummary()
         return
     end
-    if event == "PLAYER_LOGOUT" then
-        CommitElapsed(true)
-        RestorePlayedChatFrames()
+    if event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
+        inWorld = false
+        ClearWalletSample()
+        if event == "PLAYER_LOGOUT" then
+            CommitElapsed(true)
+            RestorePlayedChatFrames()
+        end
         return
     end
     if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
+        if event == "PLAYER_ENTERING_WORLD" then
+            inWorld = true
+            ClearWalletSample()
+            SyncTracking()
+            TrackWallet()
+        end
         C_Timer.After(0.5, function()
             InstallHooks()
             SyncTracking()
+            if not lastMoney then TrackWallet() end
             RequestPlayedSnapshot()
             PaintSummary()
         end)
@@ -1392,7 +1442,7 @@ events:SetScript("OnEvent", function(_, event, ...)
     RequestPlayedSnapshot()
     if not tracking then return end
     if event == "PLAYER_MONEY" then
-        TrackWallet()
+        TrackWallet(true)
     elseif event == "PLAYER_XP_UPDATE" then
         local unit = ...
         if not unit or unit == "player" then TrackExperience() end
@@ -1403,8 +1453,9 @@ end)
 updateTicker = C_Timer.NewTicker(5, function()
     InstallHooks()
     SyncTracking()
-    -- Catch a delayed wallet update on the existing refresh tick.
-    if tracking then TrackWallet() end
+    -- Retry unreadable, pending and zero balances without treating a
+    -- periodic poll as a new source of income.
+    if not lastMoney or pendingMoney or zeroSince then TrackWallet() end
     if tracking and SessionState().started and GetTime() - lastCommit >= COMMIT_INTERVAL then
         CommitElapsed(false)
     end

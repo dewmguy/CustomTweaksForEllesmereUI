@@ -181,7 +181,7 @@ local function RegisterOptions()
 
             _, h = W:SectionHeader(parent, "LOOT FEED SESSION", y); y = y - h
             local durableLoot = Toggle("durableLootSession", "Persist Gold and XP Session",
-                "Keeps gold and XP across reloads and relogs until you reset the session. Gold received includes vendor sales, mail and trades. Spending lowers the total. Unsold loot adds no gold. Offline time is excluded.")
+                "Keeps this character's session across reloads and relogs. Gold earned is the change in your wallet since the session began. Vendor sales, mail and trades count when gold arrives. Spending can make the total negative. Offline time is excluded.")
             durableLoot.setValue = function(value)
                 ns.Set("durableLootSession", value)
                 EUI:RefreshPage()
