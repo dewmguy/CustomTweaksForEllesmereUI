@@ -2,9 +2,9 @@
 ## Title: Custom Tweaks
 ## Category: |cff0cd29fEllesmere|rUI
 ## Group: EllesmereUI
-## Notes: Update-safe personal tooltip, window, data-bar, nameplate, damage-meter, aura-bar, quest-tracker, minimap, unit-frame, flight-timer, and chat refinements for EllesmereUI.
+## Notes: Update-safe personal window, data-bar, nameplate, damage-meter, aura-bar, quest-tracker, minimap, unit-frame, flight-timer, and chat refinements for EllesmereUI.
 ## Author: Jeremy Tilden
-## Version: 1.37.2
+## Version: 1.37.3
 ## Dependencies: EllesmereUI, EllesmereUIChat
 ## OptionalDeps: EllesmereUIActionBars, EllesmereUIBags, EllesmereUIForeverEssentials, EllesmereUIUnitFrames, EllesmereUIQuestTracker, EllesmereUINameplates, EllesmereUIDamageMeters, PallyPower
 ## SavedVariables: EllesmereUICustomTweaksDB
@@ -26,5 +26,4 @@ QuestTimer.lua
 LootSessionTracker.lua
 AuraDurationBars.lua
 FlightTimer.lua
-TooltipItemLevel.lua
 Options.lua

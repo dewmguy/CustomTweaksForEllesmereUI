@@ -14,10 +14,6 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 - Make the taxi map movable and remember its position.
 - Under **Windows → Bank Search**, dim nonmatching items in place and let inventory searches filter the open bank. Both options are enabled by default and can be changed separately.
 
-### Tooltips
-
-- Add a simple item-level row beneath EllesmereUI's item and icon identifiers using Blizzard's supported tooltip processor.
-
 ### Chat
 
 - Fade older chat lines after a configurable delay and restore them on interaction.
@@ -91,6 +87,8 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 
 Open **EllesmereUI → Custom Tweaks** to configure the addon.
 
+The **Show Item Level** tooltip setting moved to [Item Level Compare for Ellesmere](https://github.com/dewmguy/ilvlCompareForEllesmereUI) in version 1.37.3. Install that plugin to keep the extra row on equipment tooltips.
+
 ## Dependencies
 
 Required:
@@ -110,4 +108,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.37.2**
+Current addon version: **1.37.3**
