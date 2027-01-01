@@ -114,6 +114,14 @@ local function RegisterOptions()
                   if ns.ResetTaxiMapPosition then ns.ResetTaxiMapPosition() end
               end })
         y = y - h
+        if ns.ApplyWorkingOvertime then
+            _, h = W:SectionHeader(parent, "PROFESSIONS", y); y = y - h
+            _, h = W:DualRow(parent, y,
+                Toggle("showWorkingOvertime", "Working Overtime",
+                    "Include applied Legacy ranks in recipe and panel estimates. Each rank adds 4% of the base chance, capped at 100%. Percentages round down. The thin bar highlights the bonus in blue. Requires Blizzard Skins+ profession styling."),
+                nil)
+            y = y - h
+        end
         if ns.ApplyBankSearch then
             _, h = W:SectionHeader(parent, "BANK SEARCH", y); y = y - h
             _, h = W:DualRow(parent, y,

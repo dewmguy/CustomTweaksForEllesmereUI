@@ -4,14 +4,15 @@
 ## Group: EllesmereUI
 ## Notes: Update-safe personal window, data-bar, nameplate, damage-meter, aura-bar, quest-tracker, minimap, unit-frame, flight-timer, and chat refinements for EllesmereUI.
 ## Author: Jeremy Tilden
-## Version: 1.37.3
+## Version: 1.38.0
 ## Dependencies: EllesmereUI, EllesmereUIChat
-## OptionalDeps: EllesmereUIActionBars, EllesmereUIBags, EllesmereUIForeverEssentials, EllesmereUIUnitFrames, EllesmereUIQuestTracker, EllesmereUINameplates, EllesmereUIDamageMeters, PallyPower
+## OptionalDeps: EllesmereUIActionBars, EllesmereUIBags, EllesmereUIBlizzardSkin, EllesmereUIForeverEssentials, EllesmereUIUnitFrames, EllesmereUIQuestTracker, EllesmereUINameplates, EllesmereUIDamageMeters, PallyPower
 ## SavedVariables: EllesmereUICustomTweaksDB
 ## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
 
 Core.lua
 BankSearch.lua
+WorkingOvertime.lua
 NameplateThreatBars.lua
 TargetTargetPowerColor.lua
 DataBarGradients.lua

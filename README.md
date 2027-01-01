@@ -12,6 +12,8 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 - Keep or restore the EllesmereUI options window around combat restrictions.
 - Show the EllesmereUI entry from the Escape menu when appropriate.
 - Make the taxi map movable and remember its position.
+- Under **Windows → Professions**, enable **Working Overtime** to include your applied Legacy ranks in the recipe list and Skill Up panel. The thin bar shows the base chance and highlights the bonus in blue. The recipe difficulty thresholds stay in place. This is on by default with the Blizzard Skins+ profession window.
+- The estimate follows [SkillUp Forever's crafting data](https://www.curseforge.com/wow/addons/skillup-forever/files/10107557). Each rank adds 4% of the base chance, capped at 100%. Ranks 1–4 are extrapolated. The displayed percentage rounds down after applying the bonus. A 30% base chance shows as 33% at 3/5 and 36% at 5/5.
 - Under **Windows → Bank Search**, dim nonmatching items in place and let inventory searches filter the open bank. Both options are enabled by default and can be changed separately.
 
 ### Chat
@@ -99,6 +101,7 @@ Required:
 Optional integrations:
 
 - EllesmereUIBags
+- EllesmereUIBlizzardSkin
 - EllesmereUIForeverEssentials
 - EllesmereUIUnitFrames
 - EllesmereUIQuestTracker
@@ -108,4 +111,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.37.3**
+Current addon version: **1.38.0**

@@ -12,6 +12,7 @@ EUI._ModuleNS[ADDON_NAME] = ns
 local DEFAULTS = {
     dimBankSearch = true,
     searchBankFromBags = true,
+    showWorkingOvertime = true,
     movableTaxiMap = true,
     taxiMapPosition = false,
     hideFlightYou = true,
@@ -1176,6 +1177,7 @@ function ns.ApplyAll()
     if ns.ApplyPallyPowerAutoAssign then ns.ApplyPallyPowerAutoAssign() end
     if ns.ApplyTaxiMapMover then ns.ApplyTaxiMapMover() end
     if ns.ApplyBankSearch then ns.ApplyBankSearch() end
+    if ns.ApplyWorkingOvertime then ns.ApplyWorkingOvertime() end
     ApplyGameMenuCombatButton()
     SyncPlayerRevealEvents()
     SyncGatheringTrackingEvents()
