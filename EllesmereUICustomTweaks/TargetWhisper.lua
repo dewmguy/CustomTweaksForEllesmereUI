@@ -39,7 +39,7 @@ local function TargetPlayerName()
 
     local name, realm
     if UnitFullName then name, realm = UnitFullName("target") end
-    if not name and UnitName then name, realm = UnitName("target") end
+    if not IsSecret(name) and not name and UnitName then name, realm = UnitName("target") end
     if IsSecret(name) or IsSecret(realm) then
         return nil, "The target's name is protected right now."
     end
@@ -59,11 +59,12 @@ local function Trim(message)
 end
 
 local function OpenWhisper(name)
-    if not ChatFrame_OpenChat then
+    local open = ChatFrameUtil and ChatFrameUtil.OpenChat or ChatFrame_OpenChat
+    if type(open) ~= "function" then
         ErrorMessage("The chat input is unavailable.")
         return
     end
-    ChatFrame_OpenChat((SLASH_WHISPER1 or "/w") .. " " .. name .. " ")
+    open((SLASH_WHISPER1 or "/w") .. " " .. name .. " ")
 end
 
 -------------------------------------------------------------------------------
@@ -163,10 +164,11 @@ SlashCmdList[COMMAND_KEY] = function(message)
         return
     end
 
-    if type(SendChatMessage) ~= "function" then
+    local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+    if type(send) ~= "function" then
         ErrorMessage("Whisper sending is unavailable.")
         return
     end
-    local ok = pcall(SendChatMessage, message, "WHISPER", nil, name)
+    local ok = pcall(send, message, "WHISPER", nil, name)
     if not ok then ErrorMessage("The whisper could not be sent right now.") end
 end

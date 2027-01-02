@@ -133,7 +133,10 @@ local function WantsMouseover(dm, window)
     if ns.Get("damageMetersPerTypeVisibility") == true then
         return TypeVisibility(dm, window) == "mouseover"
     end
+    -- Match the native scanner's window-specific verdict for empty meters.
+    if window._emptyVis ~= nil then return window._emptyVis == "mouseover" end
     local cfg = NativeConfig(dm)
+    if cfg and EUI.EvalVisibility then return EUI.EvalVisibility(cfg) == "mouseover" end
     return cfg and EUI.VisWantsMouseover
         and EUI.VisWantsMouseover(cfg, "visibility") or false
 end

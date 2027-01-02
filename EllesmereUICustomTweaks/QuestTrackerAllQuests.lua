@@ -20,7 +20,8 @@ local function QuestTracker()
 end
 
 local function Install(qt)
-    if not qt or wrapped == qt then return wrapped == qt end
+    if not qt then return false end
+    if wrapped == qt then return true end
     if type(qt.AutoTrackOn) ~= "function"
         or type(qt.QuestInArea) ~= "function" then
         return false

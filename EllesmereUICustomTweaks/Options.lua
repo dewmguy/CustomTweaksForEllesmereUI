@@ -118,7 +118,7 @@ local function RegisterOptions()
             _, h = W:SectionHeader(parent, "PROFESSIONS", y); y = y - h
             _, h = W:DualRow(parent, y,
                 Toggle("showWorkingOvertime", "Working Overtime",
-                    "Include applied Legacy ranks in recipe and panel estimates. Each rank adds 4% of the base chance, capped at 100%. Percentages round down. The thin bar highlights the bonus in blue. Requires Blizzard Skins+ profession styling."),
+                    ns.WorkingOvertimeStatus() .. "\n\nEach rank adds an estimated 4% of the base chance, capped at 100%. Percentages round down. The thin bar highlights the bonus in blue. Requires Blizzard Skins+ profession styling."),
                 nil)
             y = y - h
         end
@@ -128,7 +128,7 @@ local function RegisterOptions()
                 Toggle("dimBankSearch", "Dim Nonmatching Bank Items",
                     "Keep items in their usual slots and fade nonmatches to 20% opacity. Turn off to hide nonmatches."),
                 Toggle("searchBankFromBags", "Search Bank from Bags",
-                    "Apply inventory searches to the open bank. Searching the bank already searches your bags."))
+                    "Apply inventory searches to the open bank. Turn off to keep the bank unfiltered when searching your bags. Bank searches still apply to your inventory."))
             y = y - h
         end
         end
@@ -1119,7 +1119,7 @@ local function RegisterOptions()
         y = y - h
         _, h = W:DualRow(parent, y,
             Toggle("preventCrossWindowChannelReplay", "Prevent Cross-Window Channel Replay",
-                "Stops numbered public-channel history from being restored after reload because EllesmereUI's saved history does not retain its channel number or original chat window. Live messages and other saved chat types are unaffected."),
+                "Skip numbered-channel history that has no saved window assignment. Keep messages that EllesmereUI can restore to their original windows. Live messages are unaffected."),
             nil)
         y = y - h
         end

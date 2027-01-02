@@ -12,9 +12,9 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 - Keep or restore the EllesmereUI options window around combat restrictions.
 - Show the EllesmereUI entry from the Escape menu when appropriate.
 - Make the taxi map movable and remember its position.
-- Under **Windows → Professions**, enable **Working Overtime** to include your applied Legacy ranks in the recipe list and Skill Up panel. The thin bar shows the base chance and highlights the bonus in blue. The recipe difficulty thresholds stay in place. This is on by default with the Blizzard Skins+ profession window.
+- Under **Windows → Professions**, hover over **Working Overtime** to check the applied Legacy rank. The option is on by default with the Blizzard Skins+ profession window. It updates the recipe list and Skill Up panel. A thin bar above the difficulty scale highlights the bonus in blue when it changes the odds. The difficulty thresholds stay in place.
 - The estimate follows [SkillUp Forever's crafting data](https://www.curseforge.com/wow/addons/skillup-forever/files/10107557). Each rank adds 4% of the base chance, capped at 100%. Ranks 1–4 are extrapolated. The displayed percentage rounds down after applying the bonus. A 30% base chance shows as 33% at 3/5 and 36% at 5/5.
-- Under **Windows → Bank Search**, dim nonmatching items in place and let inventory searches filter the open bank. Both options are enabled by default and can be changed separately.
+- Under **Windows → Bank Search**, keep nonmatching items in place at 20% opacity and let inventory searches filter the open bank. Both options are enabled by default and can be changed separately. Bank searches also apply to your bags.
 
 ### Chat
 
@@ -22,7 +22,7 @@ The addon adds a **Custom Tweaks** section to the EllesmereUI side panel. Availa
 - Auto-hide chat tabs, including tabs on detached chat windows.
 - Add a configurable input-border color, including channel and EllesmereUI accent colors.
 - Hide Blizzard chat collapse buttons.
-- Prevent numbered public-channel history from replaying into unrelated chat windows after reloads.
+- Restore numbered-channel messages to their original chat windows after a reload. Skip older entries that lack a saved window assignment.
 - Use `/tt` to begin a whisper to the current player target.
 
 ### Flight timer
@@ -111,4 +111,4 @@ Optional integrations:
 
 ## Version
 
-Current addon version: **1.38.0**
+Current addon version: **1.38.1**

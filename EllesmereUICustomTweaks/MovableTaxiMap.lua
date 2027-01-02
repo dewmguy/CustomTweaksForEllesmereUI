@@ -23,6 +23,7 @@ local function SavedPosition()
 end
 
 local function ApplyPosition(frame)
+    if ns.Get("movableTaxiMap") ~= true then return end
     local position = SavedPosition()
     if not position or not frame or (frame.IsForbidden and frame:IsForbidden()) then return end
     frame:ClearAllPoints()
@@ -92,9 +93,11 @@ local function ConfigureFrame(frame)
 end
 
 function ns.ApplyTaxiMapMover()
-    ConfigureFrame(_G.FlightMapFrame)
-    ConfigureFrame(_G.TaxiFrame)
     local enabled = ns.Get("movableTaxiMap") == true
+    if enabled then
+        ConfigureFrame(_G.FlightMapFrame)
+        ConfigureFrame(_G.TaxiFrame)
+    end
     for frame, handle in pairs(configured) do
         if handle ~= true and handle.EnableMouse then
             handle:EnableMouse(enabled)

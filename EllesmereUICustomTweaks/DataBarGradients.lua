@@ -116,11 +116,15 @@ local function PositionSegment(texture, host, orientation, startFraction, endFra
 end
 
 local function RestoreNativeXP(ab, frame, s, current, maximum)
+    local host = frame._ctXPGradientHost
+    if not host or not host:IsShown() then return end
     HideXPGradient(frame)
     if type(ab.ApplyXPQuestOverlay) ~= "function" then return end
     xpRestoring = true
     ab.ApplyXPQuestOverlay(frame, s)
     xpRestoring = nil
+    -- Newer overlays restore their own masks and hide empty quest bands.
+    if frame._questMax then return end
     local incomplete, done = frame._questBar, frame._questDoneBar
     if not (s.questOverlay and incomplete and done) then return end
 
@@ -167,8 +171,9 @@ local function PaintXP(ab, frame, s, current, maximum)
     local ir, ig, ib, ia = ab.XPQuestColor(s, false)
     local doneColor = { r = dr, g = dg, b = db, a = da }
     local incompleteColor = { r = ir, g = ig, b = ib, a = ia }
-    local texture = type(ab.ResolveDataBarTexture) == "function"
-        and ab.ResolveDataBarTexture(s.barTexture)
+    local texture = (frame._xpArtOn ~= "frame" or s.questOverlayTexture)
+        and type(ab.ResolveDataBarTexture) == "function"
+        and ab.ResolveDataBarTexture(s.questOverlayTexture or s.barTexture)
         or "Interface\\BUTTONS\\WHITE8X8"
 
     host.done:SetTexture(texture)
@@ -218,37 +223,47 @@ local function CacheNativeBackground(frame)
     }
 end
 
-local function HookRepFrame(frame)
+local function HookRepFrame(ab, frame, s)
     if not (frame and frame._bar) or hookedRepFrames[frame] then return end
     CacheNativeBackground(frame)
     local bar = frame._bar
-    local r, g, b, a = bar:GetStatusBarColor()
-    frame._ctRepReactive = {
-        r = Number(r, 0.8), g = Number(g, 0.7),
-        b = Number(b, 0.2), a = Number(a, 1),
-    }
-    hooksecurefunc(bar, "SetStatusBarColor", function(_, nr, ng, nb, na)
-        if repPainting then return end
+    if not frame._ctRepReactive and not (s.gradientEnabled and type(ab.PaintDataBarFill) == "function") then
+        local r, g, b, a = bar:GetStatusBarColor()
         frame._ctRepReactive = {
-            r = Number(nr, 0.8), g = Number(ng, 0.7),
-            b = Number(nb, 0.2), a = Number(na, 1),
+            r = Number(r, 0.8), g = Number(g, 0.7),
+            b = Number(b, 0.2), a = Number(a, 1),
         }
-        QueueApply()
-    end)
+    end
+    if type(ab.PaintDataBarFill) ~= "function" then
+        hooksecurefunc(bar, "SetStatusBarColor", function(_, nr, ng, nb, na)
+            if repPainting then return end
+            frame._ctRepReactive = {
+                r = Number(nr, 0.8), g = Number(ng, 0.7),
+                b = Number(nb, 0.2), a = Number(na, 1),
+            }
+            QueueApply()
+        end)
+    end
     hooksecurefunc(bar, "SetStatusBarTexture", function()
         if not repPainting then QueueApply() end
     end)
     hookedRepFrames[frame] = true
 end
 
-local function PaintRep(frame, s)
+local function PaintRep(ab, frame, s)
     if not (frame and frame._bar and frame._bg and s) then return end
-    HookRepFrame(frame)
+    HookRepFrame(ab, frame, s)
     local nativeBackground = frame._ctRepNativeBackground
     local background = ns.Get("repBarCustomBackground") == true
         and RepBackgroundColor() or nativeBackground
     frame._bg:SetColorTexture(background.r, background.g, background.b, background.a)
 
+    -- A gradient painted before our hook was installed has a white base.
+    -- Ask the native updater to resolve the start color on first use.
+    if not frame._ctRepReactive and frame._updateFunc and ns.Get("repBarFillGradient") == true then
+        frame._updateFunc()
+        return
+    end
     local reactive = frame._ctRepReactive
     if not reactive then return end
     local bar = frame._bar
@@ -256,10 +271,17 @@ local function PaintRep(frame, s)
     if ns.Get("repBarFillGradient") == true then
         bar:SetStatusBarColor(1, 1, 1, 1)
         local texture = bar:GetStatusBarTexture()
+        if EUI.Gradient and EUI.Gradient.Forget then EUI.Gradient.Forget(texture) end
         SetGradient(texture, (s.orientation == "VERTICAL") and "VERTICAL" or "HORIZONTAL",
             reactive, background)
-    else
-        bar:SetStatusBarColor(reactive.r, reactive.g, reactive.b, reactive.a)
+        frame._ctRepGradientActive = true
+    elseif frame._ctRepGradientActive then
+        frame._ctRepGradientActive = nil
+        if type(ab.PaintDataBarFill) == "function" then
+            ab.PaintDataBarFill(bar, s, reactive.r, reactive.g, reactive.b)
+        else
+            bar:SetStatusBarColor(reactive.r, reactive.g, reactive.b, reactive.a)
+        end
     end
     repPainting = nil
 end
@@ -267,6 +289,17 @@ end
 local function InstallHooks(ab)
     if hooksInstalled then return end
     if type(hooksecurefunc) ~= "function" then return end
+    if type(ab.PaintDataBarFill) == "function" then
+        -- The native gradient writes white to SetStatusBarColor. Capture the
+        -- resolved faction, custom or accent color at the painter instead.
+        hooksecurefunc(ab, "PaintDataBarFill", function(bar, s, r, g, b)
+            local frame = ab.dataBarFrames and ab.dataBarFrames.RepBar
+            if repPainting or not frame or frame._bar ~= bar then return end
+            frame._ctRepReactive = { r = r, g = g, b = b, a = 1 }
+            frame._ctRepGradientActive = nil
+            if ns.Get("repBarFillGradient") == true then PaintRep(ab, frame, s) end
+        end)
+    end
     if type(ab.PaintXPFill) == "function" then
         hooksecurefunc(ab, "PaintXPFill", function(frame, s, current, maximum)
             PaintXP(ab, frame, s, current, maximum)
@@ -303,7 +336,7 @@ function ns.ApplyDataBarGradients()
 
     local rep = frames.RepBar
     local repSettings = BarSettings(ab, "RepBar")
-    if rep and repSettings then PaintRep(rep, repSettings) end
+    if rep and repSettings then PaintRep(ab, rep, repSettings) end
 end
 
 local events = CreateFrame("Frame")

@@ -301,10 +301,27 @@ local function UpdateEarlyExit(bar, flight, elapsed)
     button:SetShown(show)
 end
 
-local function HideBlizzardFlightExit()
-    if not (ns.Get("hideBlizzardFlightExit") and UnitOnTaxi("player")) then return end
+-- As in Essentials, leave Edit Mode's shown state alone. The existing
+-- presentation tick retries after combat, including a landing during combat.
+local leaveAlpha, leaveMouse
+local function SyncBlizzardFlightExit()
+    if InCombatLockdown() then return end
     local button = _G.MainMenuBarVehicleLeaveButton
-    if button then button:Hide() end
+    if not button then return end
+    if active and NativeEnabled() and NativeGet("earlyExit", true) and NativeGet("hideLeave", false) then
+        -- Essentials owns both the fade and its restoration for this flight.
+        leaveAlpha, leaveMouse = nil, nil
+    elseif ns.Get("hideBlizzardFlightExit") and UnitOnTaxi("player") then
+        if leaveAlpha == nil then
+            leaveAlpha, leaveMouse = button:GetAlpha(), button:IsMouseEnabled()
+        end
+        if button:GetAlpha() ~= 0 then button:SetAlpha(0) end
+        if button:IsMouseEnabled() then button:EnableMouse(false) end
+    elseif leaveAlpha ~= nil then
+        button:SetAlpha(leaveAlpha)
+        button:EnableMouse(leaveMouse)
+        leaveAlpha, leaveMouse = nil, nil
+    end
 end
 
 local function ApplyRoutePresentation(flight, elapsed)
@@ -562,7 +579,7 @@ local function StartFlight()
         if not active then return end
         if active.eta then ApplyLearnedDisplay(active) end
         ApplyRoutePresentation(active, GetTime() - active.start)
-        HideBlizzardFlightExit()
+        SyncBlizzardFlightExit()
     end)
 end
 
@@ -633,7 +650,7 @@ function ns.ApplyFlightTweaks()
         end
     end
     ApplyRoutePresentation(active, active and (GetTime() - active.start) or 0)
-    HideBlizzardFlightExit()
+    SyncBlizzardFlightExit()
 end
 
 local events = CreateFrame("Frame")
@@ -663,7 +680,7 @@ events:SetScript("OnUpdate", function(_, delta)
     if routeElapsed >= 0.20 then
         routeElapsed = 0
         ApplyRoutePresentation(flight, elapsed)
-        HideBlizzardFlightExit()
+        SyncBlizzardFlightExit()
     end
 
     if not flight then return end

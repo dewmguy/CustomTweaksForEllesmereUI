@@ -1,26 +1,36 @@
 -- Working Overtime in the WoW Forever Blizzard Skins+ profession window.
 local _, ns = ...
 local EUI = _G.EllesmereUI
-local skin = EUI and EUI._ModuleNS and EUI._ModuleNS.EllesmereUIBlizzardSkin
-if not (EUI and EUI.IS_FOREVER and skin and skin.WSkin and EUI.ProfessionTabs) then return end
+if not (EUI and EUI.IS_FOREVER) then return end
+local function Skin()
+    return EUI._ModuleNS and EUI._ModuleNS.EllesmereUIBlizzardSkin
+end
+local skin = Skin()
 
 local function ActiveRank()
-    if not (C_Traits and C_Traits.GetConfigIDByTreeID and C_Traits.GetNodeInfo) then return 0 end
+    if not (C_Traits and C_Traits.GetConfigIDByTreeID and C_Traits.GetNodeInfo) then return nil end
     local ids = Constants and Constants.LegacyConsts
     local ok, config = pcall(C_Traits.GetConfigIDByTreeID, ids and ids.LEGACY_TREE_PROFESSIONS_ID or 1187)
-    if not ok or EUI.IsSecret(config) or type(config) ~= "number" or config <= 0 then return 0 end
+    if not ok or EUI.IsSecret(config) or type(config) ~= "number" then return nil end
     -- Node 110290, spell 1225451. A pending edit can change currentRank.
     local found, node = pcall(C_Traits.GetNodeInfo, config, 110290)
-    if not found or EUI.IsSecret(node) or type(node) ~= "table" then return 0 end
+    if not found or EUI.IsSecret(node) or type(node) ~= "table" then return nil end
     local rank = node.activeRank
-    if EUI.IsSecret(rank) or type(rank) ~= "number" then return 0 end
+    if EUI.IsSecret(rank) or type(rank) ~= "number" then return nil end
     return math.max(0, math.min(5, math.floor(rank)))
+end
+
+function ns.WorkingOvertimeStatus()
+    if not (Skin() and EUI.ProfessionTabs) then return "Blizzard Skins+ professions are unavailable." end
+    local rank = ActiveRank()
+    if not rank then return "Applied Legacy rank unavailable. Showing Ellesmere's estimates." end
+    return "Applied Legacy rank " .. rank .. "/5."
 end
 
 -- Keep a reference before the skin releases its compressed breakpoint data.
 -- Rows show rounded percentages. Multiply the exact chance first, so e.g.
 -- 17.5% at full rank becomes 21%, even though the row originally reads 18%.
-local encoded = skin.ProfessionSkillUpData
+local encoded = skin and skin.ProfessionSkillUpData
 local ranges = {}
 local function Range(id)
     if not id then return end
@@ -54,7 +64,7 @@ local function BaseFraction(pct, yellow, grey, skill, unmodified)
 end
 
 local page, form, list, recipe, panel, strip
-local active, queued, writing, meter
+local active, queued, writing, meter, retryPending
 local labels = setmetatable({}, { __mode = "k" })
 local Paint
 local function Queue()
@@ -96,12 +106,14 @@ end
 local function Adjust(fs, rank, yellow, grey, skill, unmodified)
     local text = Original(fs)
     if EUI.IsSecret(text) or type(text) ~= "string" then return end
-    local pct = tonumber(text:match("(%d+)%%"))
-    if not pct or pct <= 0 or pct >= 100 then return end
+    local digits, space = text:match("(%d+)(%s*)%%")
+    local pct = tonumber(digits)
+    if not pct then return end
+    if pct == 0 or pct == 100 then return pct, pct end
     local remaining, span = BaseFraction(pct, yellow, grey, skill, unmodified)
     -- Divide last so an exact whole percent survives flooring. Keep meter widths precise.
     local adjusted = math.min(100, remaining * (100 + 4 * rank) / span)
-    Write(fs, (text:gsub("%d+%%", math.floor(adjusted) .. "%%", 1)))
+    Write(fs, (text:gsub("%d+%s*%%", math.floor(adjusted) .. space .. "%%", 1)))
     return remaining * 100 / span, adjusted
 end
 
@@ -110,12 +122,10 @@ end
 local function ShowMeter(s, rank, base, adjusted)
     if not meter then
         meter = CreateFrame("Frame", nil, s)
-        meter:SetPoint("BOTTOMLEFT", s.bar, "TOPLEFT", 0, 3)
-        meter:SetPoint("BOTTOMRIGHT", s.bar, "TOPRIGHT", 0, 3)
-        meter:SetHeight(3)
         local bg = meter:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         bg:SetColorTexture(1, 1, 1, 0.12)
+        meter.bg = bg
         meter.base = meter:CreateTexture(nil, "ARTWORK")
         meter.base:SetPoint("LEFT")
         meter.bonus = meter:CreateTexture(nil, "ARTWORK")
@@ -123,15 +133,33 @@ local function ShowMeter(s, rank, base, adjusted)
         meter.bonus:SetColorTexture(0.35, 0.83, 1, 1)
         meter.label = meter:CreateFontString(nil, "OVERLAY")
         skin.WSkin.Font(meter.label, 0.35, 0.83, 1, 10)
-        meter.label:SetPoint("TOPRIGHT", s, "TOPRIGHT")
     end
     local width = s.bar:GetWidth()
+    local compact = not s.head:IsShown()
+    local height, gap = compact and 2 or 3, compact and 1 or 3
+    meter:ClearAllPoints()
+    meter:SetPoint("BOTTOMLEFT", s.bar, "TOPLEFT", 0, gap)
+    meter:SetPoint("BOTTOMRIGHT", s.bar, "TOPRIGHT", 0, gap)
+    meter:SetHeight(height)
     local r, g, b = s.chance:GetTextColor()
     meter.base:SetColorTexture(r, g, b, 0.9)
-    meter.base:SetSize(width * base / 100, 3)
-    meter.bonus:SetSize(width * (adjusted - base) / 100, 3)
+    meter.bg:SetShown(base > 0 and base < 100)
+    meter.base:SetShown(base > 0 and base < 100)
+    meter.bonus:SetShown(adjusted > base)
+    if adjusted > base then
+        meter.base:SetSize(width * base / 100, height)
+        meter.bonus:SetSize(width * (adjusted - base) / 100, height)
+    end
+    meter.label:ClearAllPoints()
     meter.label:SetText("Working Overtime " .. rank .. "/5")
-    meter.label:SetShown(meter.label:GetStringWidth() + s.head:GetStringWidth() + 8 <= width)
+    if compact then
+        meter.label:SetPoint("TOP", s, "TOP")
+        local used = math.max(s.you:GetStringWidth(), s.chance:GetStringWidth())
+        meter.label:SetShown(meter.label:GetStringWidth() + 2 * used + 8 <= width)
+    else
+        meter.label:SetPoint("TOPRIGHT", s, "TOPRIGHT")
+        meter.label:SetShown(meter.label:GetStringWidth() + s.head:GetStringWidth() + 8 <= width)
+    end
     meter:Show()
 end
 
@@ -141,16 +169,14 @@ local function FindPanel()
             local s = child.skill
             if type(s) == "table" and s.chance and s.you and s.marks and s.marks[2] and s.marks[4]
                 and s.bar and s.head then
+                if panel ~= child then child:HookScript("OnShow", Queue) end
                 panel = child
             elseif type(s) == "table" and s.GetText and child.head and child.head.GetText
                 and child.head:GetText() == EUI.L("SKILL UP") then
+                if strip ~= child then child:HookScript("OnShow", Queue) end
                 strip = child
             end
         end
-    end
-    if panel and strip then
-        panel:HookScript("OnShow", Queue)
-        strip:HookScript("OnShow", Queue)
     end
 end
 
@@ -160,12 +186,13 @@ local function RowLabel(btn)
     if not (btn.Label and btn.SkillUps) or btn:IsForbidden() then return end
     for _, fs in ipairs({ btn:GetRegions() }) do
         if fs.GetText and fs ~= btn.Label and not fs:IsForbidden() then
-            local point, rel, side, x = fs:GetPoint(1)
             local text = fs:GetText()
-            if point == "RIGHT" and rel == btn and side == "RIGHT" and x and math.abs(x + 4) < 0.1
-                and not EUI.IsSecret(text) and type(text) == "string" and text:match("^%d+%%$") then
-                rowLabels[btn] = fs
-                return fs
+            if not EUI.IsSecret(text) and type(text) == "string" and text:match("^%d+%s*%%$") then
+                local point, rel, side = fs:GetPoint(1)
+                if point == "RIGHT" and rel == btn and side == "RIGHT" then
+                    rowLabels[btn] = fs
+                    return fs
+                end
             end
         end
     end
@@ -173,10 +200,10 @@ end
 
 Paint = function()
     local rank = ActiveRank()
-    if rank == 0 then Restore() return end
+    if not rank or rank == 0 then Restore() return end
     if meter then meter:Hide() end
     if not panel or not strip then FindPanel() end
-    if panel and strip and (panel:IsVisible() or strip:IsVisible()) then
+    if panel and (panel:IsVisible() or (strip and strip:IsVisible())) then
         local s = panel.skill
         local skill = tonumber((s.you:GetText() or ""):match("%d+"))
         local yellow, grey = Range(recipe and recipe.skillLineAbilityID)
@@ -184,8 +211,8 @@ Paint = function()
             yellow, grey = tonumber(s.marks[2]:GetText()), tonumber(s.marks[4]:GetText())
         end
         local base, adjusted = Adjust(s.chance, rank, yellow, grey, skill)
-        Adjust(strip.skill, rank, yellow, grey, skill)
-        if base and panel:IsVisible() and s.head:IsShown() and s.bar:GetWidth() > 0 then
+        if strip then Adjust(strip.skill, rank, yellow, grey, skill) end
+        if base and panel:IsVisible() and s.bar:GetWidth() > 0 then
             ShowMeter(s, rank, base, adjusted)
         end
     end
@@ -198,33 +225,59 @@ Paint = function()
         local row = data and data.recipeInfo
         local fs = row and RowLabel(btn)
         if not fs or not fs:IsShown() then return end
-        local shown = Professions.GetHighestLearnedRecipe(row) or row
+        local live = row.recipeID and C_TradeSkillUI.GetRecipeInfo(row.recipeID) or row
+        local shown = Professions.GetHighestLearnedRecipe(live) or live
         local yellow, grey = Range(shown.skillLineAbilityID)
         Adjust(fs, rank, yellow, grey, skill, unmodified)
     end)
 end
 
 local function Install()
-    if page then return end
+    if not skin then
+        skin = Skin()
+        encoded = skin and skin.ProfessionSkillUpData
+    end
+    if not (skin and skin.WSkin and EUI.ProfessionTabs) then return end
     local cp = ProfessionsFrame and ProfessionsFrame.CraftingPage
     if not (cp and cp.SchematicForm and cp.SchematicForm.Init) then return end
-    page, form = cp, cp.SchematicForm
-    list = cp.RecipeList and cp.RecipeList.ScrollBox
-    page:HookScript("OnShow", Queue)
-    hooksecurefunc(form, "Init", function(_, info)
-        recipe = info
-        Queue()
-    end)
-    if list and ScrollUtil and ScrollUtil.AddInitializedFrameCallback then
-        ScrollUtil.AddInitializedFrameCallback(list, Queue, nil, false)
+    if form ~= cp.SchematicForm then
+        Restore()
+        page, form = cp, cp.SchematicForm
+        panel, strip, meter, recipe = nil, nil, nil, nil
+        page:HookScript("OnShow", Queue)
+        hooksecurefunc(form, "Init", function(_, info)
+            recipe = info
+            Queue()
+        end)
+    end
+    local box = cp.RecipeList and cp.RecipeList.ScrollBox
+    if box and box ~= list and ScrollUtil and ScrollUtil.AddInitializedFrameCallback then
+        list = box
+        ScrollUtil.AddInitializedFrameCallback(box, Queue, nil, false)
     end
     Queue()
+end
+
+-- An addon can open the profession window before its form, rows or Legacy
+-- data are ready. Recheck once after opening, without polling every frame.
+local function Opened()
+    Install()
+    if retryPending then return end
+    retryPending = true
+    C_Timer.After(0.35, function()
+        retryPending = nil
+        if active then Install() end
+    end)
 end
 
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event, addon)
     if event == "ADDON_LOADED" then
-        if addon == "Blizzard_Professions" then Install() end
+        if addon == "Blizzard_Professions" or addon == "EllesmereUIBlizzardSkin" then Opened() end
+    elseif event == "TRADE_SKILL_SHOW" then
+        Opened()
+    elseif not page or not list then
+        Install()
     else
         Queue()
     end
@@ -237,10 +290,10 @@ function ns.ApplyWorkingOvertime()
     events:UnregisterAllEvents()
     if not enabled then Restore() return end
     for _, event in ipairs({ "TRAIT_CONFIG_UPDATED", "TRAIT_CONFIG_LIST_UPDATED", "TRAIT_NODE_CHANGED",
-        "TRAIT_TREE_CHANGED", "SKILL_LINES_CHANGED", "TRADE_SKILL_LIST_UPDATE" }) do
+        "TRAIT_TREE_CHANGED", "SKILL_LINES_CHANGED", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE" }) do
         pcall(events.RegisterEvent, events, event)
     end
-    Install()
+    Opened()
     if not page then events:RegisterEvent("ADDON_LOADED") end
     Queue()
 end

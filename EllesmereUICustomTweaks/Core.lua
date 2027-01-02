@@ -255,6 +255,8 @@ local function UpdateGameMenuCombatButton()
         local extra = button:IsShown() and 40 or 0
         local unlock = _G.EllesmereUI_UnlockMenuButton
         if unlock and unlock:IsShown() then extra = extra + 40 end
+        local reload = _G.EllesmereUI_ReloadMenuButton
+        if reload and reload:IsShown() then extra = extra + 40 end
         local height = menu:GetHeight()
         if height and height > extra and (extra > 0 or not gameMenuBaseHeight) then
             gameMenuBaseHeight = height - extra
@@ -893,6 +895,13 @@ end
 -- panel; no Blizzard tab fields are written.
 -------------------------------------------------------------------------------
 local function FindFloatGhost(cf)
+    -- Recent versions publish the detached tab buttons by window ID.
+    local chat = ChatNS()
+    local ghosts = chat and chat._chatFloatGhosts
+    if ghosts and cf.GetID then
+        local ghost = ghosts[cf:GetID()]
+        if ghost and ghost.state and ghost.state.cf == cf then return ghost end
+    end
     local cached = floatGhosts[cf]
     local data = ChatFrameData(cf)
     local bg = data and data.bg
@@ -1158,30 +1167,36 @@ local function PollChat()
     end
 end
 
+-- An optional module may change between releases. Report failures through
+-- WoW's normal error handler without skipping the rest of the settings.
+local function ApplyModule(callback)
+    if callback then xpcall(callback, geterrorhandler()) end
+end
+
 function ns.ApplyAll()
     lineGeneration = lineGeneration + 1
     tabsLastInteraction = GetTime()
     tabsInteracting = false
-    RestoreTabs()
-    ApplyChatChrome()
-    if ns.ApplyFlightTweaks then ns.ApplyFlightTweaks() end
-    if ns.ApplyQuestTrackerAllQuests then ns.ApplyQuestTrackerAllQuests() end
-    if ns.ApplyQuestTimerTweaks then ns.ApplyQuestTimerTweaks() end
-    if ns.ApplyAuraDurationBars then ns.ApplyAuraDurationBars() end
-    if ns.ApplyLootSessionTracker then ns.ApplyLootSessionTracker() end
-    if ns.ApplyChatHistoryRoutingFix then ns.ApplyChatHistoryRoutingFix() end
-    if ns.ApplyDamageMeterAdaptiveHeight then ns.ApplyDamageMeterAdaptiveHeight() end
-    if ns.ApplyNameplateThreatBars then ns.ApplyNameplateThreatBars() end
-    if ns.ApplyTargetTargetPowerColor then ns.ApplyTargetTargetPowerColor() end
-    if ns.ApplyDataBarGradients then ns.ApplyDataBarGradients() end
-    if ns.ApplyPallyPowerAutoAssign then ns.ApplyPallyPowerAutoAssign() end
-    if ns.ApplyTaxiMapMover then ns.ApplyTaxiMapMover() end
-    if ns.ApplyBankSearch then ns.ApplyBankSearch() end
-    if ns.ApplyWorkingOvertime then ns.ApplyWorkingOvertime() end
-    ApplyGameMenuCombatButton()
-    SyncPlayerRevealEvents()
-    SyncGatheringTrackingEvents()
-    if ns.ApplyLowLevelQuestTracking then ns.ApplyLowLevelQuestTracking() end
+    ApplyModule(RestoreTabs)
+    ApplyModule(ApplyChatChrome)
+    ApplyModule(ns.ApplyFlightTweaks)
+    ApplyModule(ns.ApplyQuestTrackerAllQuests)
+    ApplyModule(ns.ApplyQuestTimerTweaks)
+    ApplyModule(ns.ApplyAuraDurationBars)
+    ApplyModule(ns.ApplyLootSessionTracker)
+    ApplyModule(ns.ApplyChatHistoryRoutingFix)
+    ApplyModule(ns.ApplyDamageMeterAdaptiveHeight)
+    ApplyModule(ns.ApplyNameplateThreatBars)
+    ApplyModule(ns.ApplyTargetTargetPowerColor)
+    ApplyModule(ns.ApplyDataBarGradients)
+    ApplyModule(ns.ApplyPallyPowerAutoAssign)
+    ApplyModule(ns.ApplyTaxiMapMover)
+    ApplyModule(ns.ApplyBankSearch)
+    ApplyModule(ns.ApplyWorkingOvertime)
+    ApplyModule(ApplyGameMenuCombatButton)
+    ApplyModule(SyncPlayerRevealEvents)
+    ApplyModule(SyncGatheringTrackingEvents)
+    ApplyModule(ns.ApplyLowLevelQuestTracking)
 
     local wins = ChatWins()
     if wins then

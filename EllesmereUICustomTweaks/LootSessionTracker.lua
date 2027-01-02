@@ -485,7 +485,9 @@ local function TrackExperience()
 end
 
 local function Money(copper)
-    return C_CurrencyInfo.GetCoinTextureString(math.max(0, math.floor(copper)), 12)
+    -- Follow Essentials' coin/letter choice, including Colorblind Mode.
+    local formatMoney = EUI.CoinString or C_CurrencyInfo.GetCoinTextureString
+    return formatMoney(math.max(0, math.floor(copper)), 12)
 end
 
 local function SessionMoney(copper)
@@ -515,7 +517,8 @@ local function EstimatedDuration(remaining, perSecond)
 end
 
 local function HomeFactionDiscountRate()
-    local _, race = UnitRace and UnitRace("player")
+    -- The second result is the locale-independent race token.
+    local race = UnitRace and select(2, UnitRace("player"))
     if _G.issecretvalue and issecretvalue(race) then race = nil end
     local factionID = race and HOME_FACTION_BY_RACE[race]
     if not factionID then
@@ -746,8 +749,9 @@ local function SuppressNativeReset(row)
         hooksecurefunc(reset, "Show", function(self) self:Hide() end)
     end
     reset:Hide()
-    -- Let the native total use the space that the removed button reserved.
-    if row.sub and not row._customTweaksResetSpaceRemoved then
+    -- In 10.2.9, sub is the translated suffix after the coin columns.
+    -- Only the old, single-string total may start beside the row icon.
+    if row.sub and not row.coins2 and not row._customTweaksResetSpaceRemoved then
         row._customTweaksResetSpaceRemoved = true
         row.sub:ClearAllPoints()
         row.sub:SetPoint("TOPLEFT", row.icon, "RIGHT", 6, -1)

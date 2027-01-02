@@ -1,9 +1,16 @@
 -------------------------------------------------------------------------------
--- Prevent ambiguous numbered-channel history from replaying into every chat
--- window. EllesmereUIChat's session store records CHAT_MSG_CHANNEL but not the
--- original channel number or frame, so that subset cannot be routed safely.
+-- Legacy numbered-channel lines lack a destination. Newer EllesmereUIChat
+-- records a bit for each original chat window and can replay those lines itself.
 -------------------------------------------------------------------------------
-local ADDON_NAME, ns = ...
+local _, ns = ...
+
+local function HasDestination(entry)
+    local windows = entry.windows
+    -- Ellesmere persists permanent windows 1 through 10. A reset window
+    -- loses its bit, and a mask of zero would send the line to General.
+    return type(windows) == "number" and windows >= 1 and windows < 1024
+        and windows == math.floor(windows)
+end
 
 local function PruneAmbiguousChannelHistory()
     if ns.Get("preventCrossWindowChannelReplay") ~= true then return 0 end
@@ -15,7 +22,7 @@ local function PruneAmbiguousChannelHistory()
     local writeIndex, removed = 1, 0
     for readIndex = 1, #log do
         local entry = log[readIndex]
-        if type(entry) == "table" and entry.event == "CHAT_MSG_CHANNEL" then
+        if type(entry) == "table" and entry.event == "CHAT_MSG_CHANNEL" and not HasDestination(entry) then
             removed = removed + 1
         else
             log[writeIndex] = entry
@@ -34,15 +41,10 @@ function ns.ApplyChatHistoryRoutingFix()
     PruneAmbiguousChannelHistory()
 end
 
--- SavedVariables are available before this dependency-loaded addon executes,
--- while EllesmereUIChat delays its replay for two seconds. Prune immediately
--- so even the first restore after installing this fix is clean.
-PruneAmbiguousChannelHistory()
-
--- EllesmereUIChat snapshots at world-leave/logout. This frame is registered
--- later, so it normally runs after that snapshot; the immediate load-time pass
--- remains the fallback if event dispatch order ever differs.
+-- Wait for Custom Tweaks' own SavedVariables before consulting the toggle.
+-- EllesmereUIChat defers replay for two seconds after entering the world.
 local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_LEAVING_WORLD")
 events:RegisterEvent("PLAYER_LOGOUT")
 events:SetScript("OnEvent", PruneAmbiguousChannelHistory)
